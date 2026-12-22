@@ -36,3 +36,9 @@ logs_*_bad/
 
 # Système
 .DS_Store
+
+# Autoriser les logs CSV, résumés et figures archivés sous results/
+!results/**/*.csv
+!results/**/*.png
+!results/**/*.jpg
+!results/**/*.pdf
