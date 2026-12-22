@@ -9,3 +9,30 @@ vgcore.*
 trained_models/
 .vscode/
 *.egg-info
+
+# Environnements, compilation et caches
+venv/
+build/
+__pycache__/
+*.pyc
+*.o
+*.so
+
+# Checkpoints lourds, modèles et archives
+*.pt
+*.pth
+*.ckpt
+*.pkl
+*.deb
+*.tar.gz
+*.zip
+trained_models/
+
+# Logs de terminal à la racine et runs écartés
+/*.log
+logs_*_bad/
+*.mp4
+*.avi
+
+# Système
+.DS_Store
