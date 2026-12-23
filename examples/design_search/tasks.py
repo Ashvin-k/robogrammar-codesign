@@ -480,65 +480,48 @@ class NewWallTerrainTask(ForwardSpeedTask):
       
 
 class LowTunnelTerrainTask(ForwardSpeedTask):
-  """
-  Custom Task: Plafond bas progressif avec petits obstacles au sol (style Limbo / Spéléologie).
-  Bloque les morphologies hautes (échassiers) et favorise les robots larges/surbaissés ou rampants.
-  """
+  """Low-ceiling tunnel (0.24 m clearance) with 4 cm floor ridges."""
 
   def __init__(self, seed=0, **kwargs):
-    # On garde horizon=16 (par défaut) et les poids standards pour un calcul rapide et comparable !
     super().__init__(**kwargs)
     self.seed = seed
 
-    # Sol standard (surface supérieure à y = 0.0)
     self.floor = rd.Prop(rd.PropShape.BOX, 0.0, 0.5, [20.0, 1.0, 10.0])
-    
-    # Plafond du tunnel : commence à x = 1.0m (demi-longueur X = 10.0m, demi-épaisseur Y = 0.5m)
-    # Laisse 24 cm de hauteur libre sous le plafond (y de 0.0 à 0.24)
+
+    # Tunnel ceiling starting at x = 1.0 m, leaving 0.24 m vertical clearance.
     self.ceiling = rd.Prop(rd.PropShape.BOX, 0.0, 0.5, [10.0, 0.5, 10.0])
     self.ceiling.color = [0.4, 0.4, 0.45]
 
-    # Petites barres au sol (4 cm de haut) pour empêcher un simple bloc sans pattes de glisser
+    # Small floor bars (4 cm high) to prevent passive sliding without limbs.
     self.ridge = rd.Prop(rd.PropShape.BOX, 0.0, 0.5, [0.06, 0.02, 10.0])
     self.ridge.color = [0.7, 0.5, 0.3]
 
   def add_terrain(self, sim):
     rng = np.random.RandomState(self.seed)
-    # 1. Sol à y = -1.0 (surface à y = 0.0)
     sim.add_prop(self.floor, [0.0, -1.0, 0.0],
                  rd.Quaterniond(1.0, 0.0, 0.0, 0.0))
-    
-    # 2. Plafond placé à x = 11.0 (couvre de x = 1.0m à x = 21.0m)
-    # Centre Y = 0.24 (hauteur libre) + 0.5 (demi-épaisseur) = 0.74
+
     sim.add_prop(self.ceiling, [11.0, 0.74, 0.0],
                  rd.Quaterniond(1.0, 0.0, 0.0, 0.0))
 
-    # 3. Petits obstacles au sol tous les 1.2m sous le tunnel
     for i in range(15):
       x_pos = 1.5 + 1.2 * i + rng.normal(0.0, 0.05)
-      # Centre Y = 0.02 -> dépasse de 4 cm au-dessus du sol (y = 0.04)
       sim.add_prop(self.ridge, [x_pos, 0.02, 0.0],
                    rd.Quaterniond(1.0, 0.0, 0.0, 0.0))
-      
-      
+
+
 class NarrowTrenchTerrainTask(ForwardSpeedTask):
-  """
-  Custom Task: Couloir plat ultra-étroit (56 cm de largeur libre), sans bosses au sol.
-  Isoler purement la contrainte latérale pour bloquer les 2 longs membres de GHS.
-  """
+  """Flat narrow corridor (0.56 m clear width) with lateral entry blockers."""
 
   def __init__(self, seed=0, **kwargs):
     super().__init__(**kwargs)
     self.seed = seed
 
-    # 1. Sol plat standard
     self.floor = rd.Prop(rd.PropShape.BOX, 0.0, 0.5, [20.0, 1.0, 10.0])
 
-    # 2. Murs du couloir étroit (de x = 0.45m à x = 20.45m)
     self.trench_wall = rd.Prop(rd.PropShape.BOX, 0.0, 0.5, [10.0, 0.6, 0.10])
     self.trench_wall.color = [0.35, 0.4, 0.45]
 
-    # 3. Bloqueurs latéraux à l'entrée (x = 0.55m) pour empêcher de contourner le couloir
     self.entry_blocker = rd.Prop(rd.PropShape.BOX, 0.0, 0.5, [0.10, 0.6, 2.0])
     self.entry_blocker.color = [0.35, 0.4, 0.45]
 
@@ -546,22 +529,22 @@ class NarrowTrenchTerrainTask(ForwardSpeedTask):
     sim.add_prop(self.floor, [0.0, -1.0, 0.0],
                  rd.Quaterniond(1.0, 0.0, 0.0, 0.0))
 
-    # Couloir de 56 cm de large (z de -0.28 à +0.28)
+    # Corridor walls spanning z in [-0.28, +0.28] m.
     sim.add_prop(self.trench_wall, [10.45, 0.5, 0.38],
                  rd.Quaterniond(1.0, 0.0, 0.0, 0.0))
     sim.add_prop(self.trench_wall, [10.45, 0.5, -0.38],
                  rd.Quaterniond(1.0, 0.0, 0.0, 0.0))
 
-    # Murs perpendiculaires à l'entrée pour bloquer les grands bras dès le 1er pas
+    # Perpendicular entry blockers at x = 0.55 m to block wide limbs.
     sim.add_prop(self.entry_blocker, [0.55, 0.5, 2.28],
                  rd.Quaterniond(1.0, 0.0, 0.0, 0.0))
     sim.add_prop(self.entry_blocker, [0.55, 0.5, -2.28],
                  rd.Quaterniond(1.0, 0.0, 0.0, 0.0))
 
+
 class NarrowTunnelTerrainTask(ForwardSpeedTask):
-  """
-  Couloir assoupli (52 cm de large, z in [-0.26, +0.26]) avec plafond bas (28 cm).
-  """
+  """Narrow corridor (0.52 m wide, z in [-0.26, +0.26]) with 0.28 m ceiling."""
+
   def __init__(self, seed=0, **kwargs):
     super().__init__(**kwargs)
     self.seed = seed
@@ -583,9 +566,8 @@ class NarrowTunnelTerrainTask(ForwardSpeedTask):
 
 
 class TwinRailsTerrainTask(ForwardSpeedTask):
-  """
-  Fossé central assoupli (38 cm, z in [-0.19, +0.19]) avec deux banquettes latérales.
-  """
+  """Central trench (0.38 m wide, z in [-0.19, +0.19]) flanked by two side rails."""
+
   def __init__(self, seed=0, **kwargs):
     super().__init__(**kwargs)
     self.seed = seed

@@ -1,27 +1,38 @@
-import os
-import re
-import sys
+"""Exploratory dual-environment MCTS search with discrete two-state joints (open-loop CMA-ES)."""
+
+import argparse
 import ast
 import csv
-import math
-import time
-import random
-import signal
 import datetime
-import argparse
+import math
+import os
+import random
+import re
+import signal
+import sys
+import time
+from pathlib import Path
+
 import numpy as np
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-os.environ.setdefault("ROBOT_DESIGN_DATA_DIR", os.path.join(BASE_DIR, "data"))
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parents[1]
+os.environ.setdefault("ROBOT_DESIGN_DATA_DIR", str(REPO_ROOT / "data"))
 
-# Importer pyrobotdesign en premier depuis le venv (moteur avec support Open-Loop)
+# Import pyrobotdesign first from the active environment (requires last_sim_returns).
 import pyrobotdesign as rd
+
 assert hasattr(rd.MPPIOptimizer, "last_sim_returns"), (
-    "ERREUR : active ton venv contenant pyrobotdesign avec MPPIOptimizer.last_sim_returns."
+    "Loaded pyrobotdesign build lacks MPPIOptimizer.last_sim_returns."
 )
 
-sys.path.insert(0, BASE_DIR)
-sys.path.insert(0, os.path.join(BASE_DIR, "examples/design_search"))
+for p in (
+    REPO_ROOT / "scripts/benchmark",
+    REPO_ROOT,
+    REPO_ROOT / "examples/design_search",
+):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
 
 import design_search as ds
 import env as rd_env
@@ -29,19 +40,19 @@ import mcts
 import tasks
 from openloop_eval import simulate_openloop
 
-# Syntaxe des labels 2-états : dual_{yaw|pitch}_{angA}_to_{angB}
-# Exemple : dual_yaw_0_to_90, dual_yaw_neg90_to_0, dual_pitch_0_to_60
+# Two-state joint edge label format: dual_{yaw|pitch}_{angA}_to_{angB}
+# Example: dual_yaw_0_to_90, dual_yaw_neg90_to_0, dual_pitch_0_to_60
 DUAL_LABEL_RE = re.compile(
     r"^dual_(yaw|pitch)_(neg)?(\d+(?:\.\d+)?)_to_(neg)?(\d+(?:\.\d+)?)$"
 )
 MOTION_AXIS = {
-    "yaw":   (0.0, 1.0, 0.0),  # Balayage horizontal (largeur latérale Z)
-    "pitch": (0.0, 0.0, 1.0),  # Inclinaison verticale (hauteur Y)
+    "yaw": (0.0, 1.0, 0.0),    # Horizontal sweep (lateral width Z)
+    "pitch": (0.0, 0.0, 1.0),  # Vertical tilt (height Y)
 }
 
 
 def decode_dual_label(label: str):
-    """Décode un label 2-états en (axis_tuple, angle_a_deg, angle_b_deg), ou None."""
+    """Parse a two-state edge label into (axis_tuple, angle_a_deg, angle_b_deg), or None."""
     if not label:
         return None
     m = DUAL_LABEL_RE.match(label.strip().lower())
@@ -70,10 +81,7 @@ def get_dual_edge_labels(graph):
 
 
 def apply_dual_state(graph, state_idx: int):
-    """
-    Configure en place les arêtes 2-états du graphe pour l'état 0 (Env A) ou 1 (Env B).
-    Chaque articulation 2-états est verrouillée (FIXED) à son angle d'état sans ajouter de DOF.
-    """
+    """Set two-state edges in-place to state 0 (Env A) or state 1 (Env B)."""
     for edge in graph.edges:
         lbl = getattr(edge.attrs, "label", "") or ""
         decoded = decode_dual_label(lbl)
@@ -81,17 +89,13 @@ def apply_dual_state(graph, state_idx: int):
             continue
         axis, ang_a, ang_b = decoded
         ang = ang_a if state_idx == 0 else ang_b
-        # Conserve le joint_type du .dot (FIXED ou HINGE)
         edge.attrs.joint_rot = make_axis_angle_quat(axis, ang)
         edge.attrs.joint_lower_limit = 0.0
         edge.attrs.joint_upper_limit = 0.0
 
 
 def build_dual_robots(rules, rule_indices):
-    """
-    Reconstruit le robot pour l'Env A et l'Env B depuis rule_indices.
-    Si aucune règle 2-états n'est présente, retourne le même robot pour les deux environnements.
-    """
+    """Build (robot_a, robot_b, dual_labels) from a rule sequence."""
     graph_a = ds.make_graph(rules, rule_indices)
     dual_labels = get_dual_edge_labels(graph_a)
 
@@ -110,9 +114,7 @@ def build_dual_robots(rules, rule_indices):
 
 
 def measure_collision_and_bbox(robot):
-    """
-    Vérifie l'auto-collision initiale et mesure la boîte englobante 3D (longueur X, hauteur Y, largeur Z).
-    """
+    """Check initial self-collision and return 3D AABB dimensions (length X, height Y, width Z)."""
     sim = rd.BulletSimulation()
     sim.add_robot(robot, np.zeros(3), rd.Quaterniond(0.0, 0.0, 1.0, 0.0))
     sim.step()
@@ -128,11 +130,11 @@ def aggregate_scores(rew_a: float, rew_b: float, mode: str, weight_a: float) -> 
         return weight_a * rew_a + (1.0 - weight_a) * rew_b
     if mode == "min":
         return min(rew_a, rew_b)
-    raise ValueError(f"Mode d'agrégation inconnu : {mode}")
+    raise ValueError(f"Unknown aggregation mode: {mode}")
 
 
 class DualEnvOpenLoopMCTS(rd_env.Env):
-    """Environnement MCTS multi-terrain (Env A + Env B) avec articulations 2-états en Open-Loop."""
+    """Dual-terrain MCTS environment with discrete two-state joints and open-loop evaluation."""
 
     def __init__(self, task_a, task_b, rules, seed, thread_count, max_depth,
                  agg_mode="mean", weight_a=0.5):
@@ -191,7 +193,6 @@ class DualEnvOpenLoopMCTS(rd_env.Env):
 
         robot_a, robot_b, dual_labels = build_dual_robots(self.rules, list(rule_indices))
 
-        # Validation géométrique sur les deux configurations avant de lancer CMA-ES
         coll_a, len_a, height_a, width_a = measure_collision_and_bbox(robot_a)
         if coll_a:
             return None
@@ -203,7 +204,6 @@ class DualEnvOpenLoopMCTS(rd_env.Env):
         else:
             len_b, height_b, width_b = len_a, height_a, width_a
 
-        # Simulation Open-Loop (CMA-ES 256 générations) dans Env A puis Env B
         _, rew_a = simulate_openloop(robot_a, self.task_a, opt_seed_a, self.thread_count)
         if rew_a is None or rew_a > self.task_a.result_bound:
             return None
@@ -243,26 +243,29 @@ def main():
     signal.signal(signal.SIGUSR1, set_pdb_trace)
 
     parser = argparse.ArgumentParser(
-        description="Recherche MCTS + Open-Loop bi-environnement avec joints 2-états."
+        description="Dual-environment MCTS search with discrete two-state joints and open-loop CMA-ES."
     )
-    parser.add_argument("--task-a", type=str, required=True, help="Environnement A (ex: NarrowTrenchTerrainTask)")
-    parser.add_argument("--task-b", type=str, required=True, help="Environnement B (ex: LowTunnelTerrainTask)")
-    parser.add_argument("--grammar", type=str, required=True, help="Fichier grammaire (.dot)")
-    parser.add_argument("-s", "--seed", type=int, default=1, help="Seed MCTS (défaut: 1)")
-    parser.add_argument("-j", "--jobs", type=int, required=True, help="Nombre de threads CPU")
-    parser.add_argument("-i", "--iterations", type=int, default=3000, help="Nombre d'itérations MCTS (défaut: 3000)")
-    parser.add_argument("-d", "--depth", type=int, default=20, help="Profondeur max de dérivation (défaut: 20)")
-    parser.add_argument("--agg", choices=["mean", "min"], default="mean", help="Combinaison des scores (défaut: mean)")
-    parser.add_argument("--weight-a", type=float, default=0.5, help="Poids de task-a si --agg mean (défaut: 0.5)")
-    parser.add_argument("-l", "--log-dir", type=str, default="logs_dual_mcts", help="Dossier de logs")
-    parser.add_argument("-f", "--log-file", type=str, default=None, help="CSV existant pour reprendre un run")
+    parser.add_argument("--task-a", type=str, required=True, help="Environment A task class")
+    parser.add_argument("--task-b", type=str, required=True, help="Environment B task class")
+    parser.add_argument("--grammar", type=str, required=True, help="Grammar .dot file path")
+    parser.add_argument("-s", "--seed", type=int, default=1, help="MCTS RNG seed (default: 1)")
+    parser.add_argument("-j", "--jobs", type=int, required=True, help="CPU thread count")
+    parser.add_argument("-i", "--iterations", type=int, default=3000, help="MCTS iterations (default: 3000)")
+    parser.add_argument("-d", "--depth", type=int, default=20, help="Max derivation depth (default: 20)")
+    parser.add_argument("--agg", choices=["mean", "min"], default="mean", help="Score aggregation (default: mean)")
+    parser.add_argument("--weight-a", type=float, default=0.5, help="Weight on task A for mean aggregation")
+    parser.add_argument("-l", "--log-dir", type=str, default="logs_dual_mcts", help="Output log directory")
+    parser.add_argument("-f", "--log-file", type=str, default=None, help="Existing CSV log to resume from")
     args = parser.parse_args()
 
     random.seed(args.seed)
 
     task_a = getattr(tasks, args.task_a)()
     task_b = getattr(tasks, args.task_b)()
-    rules = [rd.create_rule_from_graph(g) for g in rd.load_graphs(args.grammar)]
+    grammar_path = Path(args.grammar)
+    if not grammar_path.is_absolute():
+        grammar_path = REPO_ROOT / grammar_path
+    rules = [rd.create_rule_from_graph(g) for g in rd.load_graphs(str(grammar_path))]
 
     env = DualEnvOpenLoopMCTS(
         task_a, task_b, rules, args.seed, args.jobs, args.depth,
@@ -312,9 +315,9 @@ def main():
         log_exists = True
     env.result_cache = result_cache
 
-    print(f"🚀 MCTS Dual-Env Open-Loop | A={args.task_a} | B={args.task_b}")
-    print(f"   Grammar={args.grammar} ({len(rules)} règles) | Seed={args.seed} | Iter={args.iterations} | Depth={args.depth} | Agg={args.agg}")
-    print(f"   CSV -> {log_path} (reprise: {len(result_cache)} iters)")
+    print(f"Dual-Env MCTS (open-loop) | A={args.task_a} | B={args.task_b}")
+    print(f"  grammar={grammar_path.name} ({len(rules)} rules) | seed={args.seed} | iters={args.iterations} | depth={args.depth} | agg={args.agg}")
+    print(f"  csv={log_path} (cached={len(result_cache)} iters)")
 
     best_score = max((v["result"] for v in result_cache.values()), default=-1e9)
     t_start = time.time()
@@ -343,18 +346,18 @@ def main():
                     dt = time.time() - t0
                     tag = f"DUAL({rec['n_dual_joints']})" if rec["n_dual_joints"] > 0 else "RIGID"
                     print(
-                        f"[It {i+1:4d}/{args.iterations}] {tag:8s} | "
-                        f"A={rec['reward_a']:.3f} B={rec['reward_b']:.3f} Score={rec['result']:.3f} "
-                        f"(Best={best_score:.3f}) | W_z: {rec['width_a_z']:.2f}m->{rec['width_b_z']:.2f}m | "
+                        f"[it {i + 1:4d}/{args.iterations}] {tag:8s} | "
+                        f"A={rec['reward_a']:.3f} B={rec['reward_b']:.3f} score={rec['result']:.3f} "
+                        f"(best={best_score:.3f}) | W_z={rec['width_a_z']:.2f}->{rec['width_b_z']:.2f}m | "
                         f"DOF={rec['dof_count']} | {dt:.1f}s",
                         flush=True,
                     )
             else:
                 if i + 1 != env.result_cache_hit_count:
-                    print("❌ Échec du replay des logs existants, arrêt.")
+                    print("Error: cache replay mismatch against existing CSV log.", file=sys.stderr)
                     sys.exit(1)
 
-    print(f"🏁 Terminé en {(time.time() - t_start)/3600:.2f} h | Meilleur score = {best_score:.4f}")
+    print(f"Finished in {(time.time() - t_start) / 3600:.2f} h | best_score={best_score:.4f}")
 
 
 if __name__ == "__main__":

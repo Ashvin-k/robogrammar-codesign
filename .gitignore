@@ -10,7 +10,7 @@ trained_models/
 .vscode/
 *.egg-info
 
-# Environnements, compilation et caches
+# Environments, build outputs, and caches
 venv/
 build/
 __pycache__/
@@ -18,7 +18,7 @@ __pycache__/
 *.o
 *.so
 
-# Checkpoints lourds, modèles et archives
+# Heavy checkpoints, models, and archives
 *.pt
 *.pth
 *.ckpt
@@ -28,16 +28,16 @@ __pycache__/
 *.zip
 trained_models/
 
-# Logs de terminal à la racine et runs écartés
+# Root terminal logs, videos, and discarded runs
 /*.log
 logs_*_bad/
 *.mp4
 *.avi
 
-# Système
+# OS files
 .DS_Store
 
-# Autoriser les logs CSV, résumés et figures archivés sous results/
+# Allow archived CSV logs, summaries, and figures under results/
 !results/**/*.csv
 !results/**/*.png
 !results/**/*.jpg

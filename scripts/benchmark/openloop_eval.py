@@ -22,14 +22,13 @@ DEFAULT_FREQ_HZ = 1.2
 DEFAULT_AMP_MAX = 0.6
 OFFSET_MAX = 0.5 * np.pi  # +/-90 deg posture bias on the servo target
 
-#valeur modifié pour etre plus coherant avec mpc
 def default_sched(episode_len: int) -> list:
     """(generations, episode length) tiers, short to full. Only full-length
     generations can set the winning gait."""
     return [
-        (128, max(24, episode_len // 4)), # 128 générations (courtes)
-        (64, max(48, episode_len // 2)),  # 64 générations (moyennes)
-        (64, episode_len),                # 64 générations (complètes)
+        (128, max(24, episode_len // 4)),
+        (64, max(48, episode_len // 2)),
+        (64, episode_len),
     ]
 
 
