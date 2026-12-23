@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate all Part 1 (RoboGrammar) report figures as vector PDFs from archived logs and summaries."""
+"""Generate all Part 1 (RoboGrammar) report figures as vector PDFs in unified Sans-Serif style."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
+import matplotlib.gridspec as gridspec
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
@@ -52,23 +53,36 @@ CROSS_MPC_CSV = REPO_ROOT / "results/summaries/results_cross_terrain_transfer.cs
 CROSS_OL_CSV = REPO_ROOT / "results/summaries/results_cross_terrain_transfer_openloop.csv"
 DEFAULT_OUT_DIR = REPO_ROOT / "results/figures"
 
+TEXTWIDTH_IN = 6.50
 FAIR_BUDGET = 2000
 TERRAIN_ORDER = ["LowTunnel", "Wall", "Step", "Gap", "NarrowTrench"]
 TEST_TERRAIN_ORDER = ["LowTunnel", "Wall", "Step", "Gap", "NarrowTrench", "Flat"]
+OPEN_TERRAINS = ["LowTunnel", "Wall", "Gap", "Flat"]
 ALGO_ORDER = ["GHS", "MCTS"]
 GROUP_ORDER = [f"{t} ({a})" for t in TERRAIN_ORDER for a in ALGO_ORDER]
 BIN_ORDER = ["0-500", "500-1000", "1000-1500", "1500-2000", "2000-2500", "2500-3000"]
 
-PALETTE_ALGO = {"GHS": "#27ae60", "MCTS": "#2980b9"}
+# Unified colorblind-friendly semantic palette shared with Part 2 & Fig. 1
+C_MPC = "#5B4B8A"       # Indigo (Closed-Loop MPPI-MPC)
+C_OL = "#D9822B"        # Amber/Ochre (Open-Loop CMA-ES)
+C_GHS = "#2A9D8F"       # Teal (GHS)
+C_MCTS = "#356899"      # Slate Blue (MCTS)
+C_CLONE = "#C44E52"     # Muted Red (Clones / warning)
+C_GREY = "#8C8C8C"      # Neutral / reference
+C_INK = "#222222"       # Primary text
+C_SPINE = "#333333"     # Axis borders
+C_GRID = "#CCCCCC"      # Light grid
+
+PALETTE_ALGO = {"GHS": C_GHS, "MCTS": C_MCTS}
+PAL_CTRL = {"Closed-Loop (MPC)": C_MPC, "Open-Loop (CMA-ES)": C_OL}
 PALETTE_TERRAIN = {
-    "LowTunnel": "#6c8ebf",
-    "Wall": "#e67e22",
-    "Step": "#16a085",
-    "Gap": "#d4ac0d",
-    "NarrowTrench": "#c0397b",
-    "Flat": "#2980b9",
+    "LowTunnel": "#4E79A7",
+    "Wall": "#D9822B",
+    "Step": "#2A9D8F",
+    "Gap": "#B5A642",
+    "NarrowTrench": "#8E4B7A",
+    "Flat": "#6C7A89",
 }
-PAL_CTRL = {"Closed-Loop (MPC)": "#7d3c98", "Open-Loop (CMA-ES)": "#e67e22"}
 
 MPC_FOLDERS = {
     "LowTunnel": {
@@ -117,24 +131,67 @@ OPENLOOP_FOLDERS = {
 }
 
 
-def configure_style(context: str = "notebook"):
-    sns.set_theme(style="whitegrid", context=context)
+def configure_style(base_pt: float = 7.5):
+    """Apply the unified Sans-Serif publication style matching Part 2."""
+    sns.reset_orig()
     plt.rcParams.update({
         "pdf.fonttype": 42,
         "ps.fonttype": 42,
-        "font.family": "DejaVu Sans",
-        "axes.edgecolor": "#334155",
-        "axes.linewidth": 0.9,
-        "grid.color": "#e2e8f0",
-        "grid.linewidth": 0.7,
+        "font.family": "sans-serif",
+        "font.sans-serif": ["DejaVu Sans"],
+        "mathtext.fontset": "dejavusans",
+        "font.size": base_pt,
+        "axes.titlesize": base_pt + 0.8,
+        "axes.titleweight": "semibold",
+        "axes.titlepad": 4.5,
+        "axes.labelsize": base_pt + 0.3,
+        "axes.labelweight": "normal",
+        "axes.labelpad": 3.0,
+        "xtick.labelsize": base_pt - 0.3,
+        "ytick.labelsize": base_pt - 0.3,
+        "legend.fontsize": base_pt - 0.4,
+        "legend.frameon": False,
+        "legend.handlelength": 1.5,
+        "legend.handletextpad": 0.45,
+        "legend.columnspacing": 0.9,
+        "axes.facecolor": "white",
+        "figure.facecolor": "white",
+        "axes.edgecolor": C_SPINE,
+        "axes.linewidth": 0.7,
+        "axes.spines.top": False,
+        "axes.spines.right": False,
+        "axes.grid": True,
+        "axes.grid.axis": "y",
+        "grid.color": C_GRID,
+        "grid.linewidth": 0.5,
+        "grid.alpha": 0.22,
+        "xtick.color": C_SPINE,
+        "ytick.color": C_SPINE,
+        "xtick.direction": "out",
+        "ytick.direction": "out",
+        "xtick.major.size": 2.8,
+        "ytick.major.size": 2.8,
+        "xtick.major.width": 0.7,
+        "ytick.major.width": 0.7,
+        "xtick.major.pad": 2.2,
+        "ytick.major.pad": 2.2,
     })
 
 
-def clean_axes(axes):
+def clean_axes(axes, grid_axis: str = "y"):
     arr = np.atleast_1d(axes).ravel()
     for ax in arr:
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
+        ax.spines["left"].set_color(C_SPINE)
+        ax.spines["bottom"].set_color(C_SPINE)
+        ax.spines["left"].set_linewidth(0.7)
+        ax.spines["bottom"].set_linewidth(0.7)
+        if grid_axis == "none":
+            ax.grid(False)
+        else:
+            ax.grid(True, axis=grid_axis, color=C_GRID, linewidth=0.5, alpha=0.22)
+        ax.set_axisbelow(True)
 
 
 def quat_to_rotmat(q):
@@ -279,7 +336,6 @@ def _extract_worker(rules, rule_seq, cache):
         f"{sj}->Seg{k}[{'->'.join(f'{j}_L{int(round(l * 100))}cm' for j, l in lc) if lc else 'NoLegs'}]"
         for k, (sj, lc) in enumerate(body_plan_struct)
     )
-    # Exact integer count of actuated non-FIXED HINGE joints (avoids L1 overcounting on tilted axes).
     exact_dof = sum(1 for it in fk_links if it["idx"] > 0 and it["joint_type"] != "FIXED")
     desc = {
         "n_segments": n_segs,
@@ -365,16 +421,18 @@ def _load_one_run(job):
     return rows, best_info
 
 
-def draw_robot_2d(ax, fk_links, border_color="#334155", title_text=None, size_mode="atlas"):
+def draw_robot_2d(ax, fk_links, border_color=C_SPINE, title_text=None, size_mode="atlas"):
     """Render 3D FK robot skeleton using symmetric top-down cavalier projection (head pointing up)."""
-    ax.set_facecolor("#f8fafc")
-    ax.grid(True, color="#e2e8f0", linestyle="-", linewidth=0.45, zorder=0)
-    if size_mode == "mini":
-        lw_torso, lw_limb, joint_sz, f_sz = 4.2, 2.5, 13, 6.0
+    ax.set_facecolor("#F9FAFB")
+    ax.grid(True, color="#E5E7EB", linestyle="-", linewidth=0.4, zorder=0)
+    if size_mode == "thumb":
+        lw_torso, lw_limb, joint_sz, f_sz = 2.6, 1.5, 7, 6.8
+    elif size_mode == "mini":
+        lw_torso, lw_limb, joint_sz, f_sz = 3.8, 2.2, 11, 6.2
     elif size_mode == "inset":
-        lw_torso, lw_limb, joint_sz, f_sz = 4.8, 2.9, 16, 6.4
+        lw_torso, lw_limb, joint_sz, f_sz = 4.4, 2.6, 14, 6.5
     else:
-        lw_torso, lw_limb, joint_sz, f_sz = 6.4, 3.8, 26, 9.8
+        lw_torso, lw_limb, joint_sz, f_sz = 6.2, 3.6, 24, 9.6
 
     def proj(p):
         wx, wy, wz = float(p[0]), float(p[1]), float(p[2])
@@ -382,12 +440,11 @@ def draw_robot_2d(ax, fk_links, border_color="#334155", title_text=None, size_mo
         return wz + sign_z * (-wy) * 0.22, -wx + wy * 0.72
 
     def draw_capsule(x0, y0, x1, y1, lw, fc, z):
-        ax.plot([x0 + 0.013, x1 + 0.013], [y0 - 0.013, y1 - 0.013],
-                color="#cbd5e1", lw=lw + 1.4, solid_capstyle="round", zorder=z - 1, alpha=0.70)
-        ax.plot([x0, x1], [y0, y1], color="#1e293b", lw=lw + 1.6, solid_capstyle="round", zorder=z)
+        if size_mode != "thumb":
+            ax.plot([x0 + 0.013, x1 + 0.013], [y0 - 0.013, y1 - 0.013],
+                    color="#CBD5E1", lw=lw + 1.2, solid_capstyle="round", zorder=z - 1, alpha=0.65)
+        ax.plot([x0, x1], [y0, y1], color="#1E293B", lw=lw + 1.1, solid_capstyle="round", zorder=z)
         ax.plot([x0, x1], [y0, y1], color=fc, lw=lw, solid_capstyle="round", zorder=z + 0.1)
-        ax.plot([x0, x1], [y0, y1], color="#ffffff", lw=max(0.6, lw * 0.24),
-                solid_capstyle="round", zorder=z + 0.2, alpha=0.35)
 
     all_x, all_y = [-0.12, 0.12], [-0.12, 0.12]
     for it in fk_links:
@@ -396,7 +453,7 @@ def draw_robot_2d(ax, fk_links, border_color="#334155", title_text=None, size_mo
             x1, y1 = proj(it["p_end"])
             all_x.extend([x0, x1])
             all_y.extend([y0, y1])
-            draw_capsule(x0, y0, x1, y1, lw_limb, "#7f8c8d", 4.0)
+            draw_capsule(x0, y0, x1, y1, lw_limb, "#8A94A6", 4.0)
 
     for it in fk_links:
         if it["is_spine"]:
@@ -412,20 +469,20 @@ def draw_robot_2d(ax, fk_links, border_color="#334155", title_text=None, size_mo
                 x1_s, y1_s = x1 - ux * 0.020, y1 - uy * 0.020
             else:
                 x0_s, y0_s, x1_s, y1_s = x0, y0, x1, y1
-            draw_capsule(x0_s, y0_s, x1_s, y1_s, lw_torso, "#64748b", 5.5)
+            draw_capsule(x0_s, y0_s, x1_s, y1_s, lw_torso, "#5F6B7A", 5.5)
             if it["idx"] == 0:
-                ax.scatter([x0], [y0 + 0.048], marker="^", color="#dc2626",
-                           s=joint_sz * 0.95, edgecolors="#0f172a", lw=0.7, zorder=11)
+                ax.scatter([x0], [y0 + 0.048], marker="^", color="#D64933",
+                           s=joint_sz * 1.0, edgecolors="#1E293B", lw=0.55, zorder=11)
 
     for it in fk_links:
         if it["idx"] == 0 or it["joint_type"] == "FIXED":
             continue
         jx, jy = proj(it["p_start"])
-        jc = "#16a34a" if it["joint_rgb"][1] > it["joint_rgb"][0] + 0.05 else "#ea580c"
+        jc = "#2A9D8F" if it["joint_rgb"][1] > it["joint_rgb"][0] + 0.05 else "#D9822B"
         ax.scatter(
             [jx], [jy], color=jc, marker=("s" if it["is_spine"] else "o"),
-            s=(joint_sz * 1.35 if it["is_spine"] else joint_sz * 0.95),
-            edgecolors="#0f172a", lw=0.8, zorder=10,
+            s=(joint_sz * 1.3 if it["is_spine"] else joint_sz * 0.9),
+            edgecolors="#1E293B", lw=0.55, zorder=10,
         )
 
     min_x, max_x = min(all_x) - 0.08, max(all_x) + 0.08
@@ -440,10 +497,10 @@ def draw_robot_2d(ax, fk_links, border_color="#334155", title_text=None, size_mo
     for sp in ax.spines.values():
         sp.set_visible(True)
         sp.set_edgecolor(border_color)
-        sp.set_linewidth(1.8 if size_mode == "atlas" else (1.4 if size_mode == "inset" else 1.2))
+        sp.set_linewidth(1.5 if size_mode == "atlas" else (1.0 if size_mode == "thumb" else 1.2))
     if title_text:
-        ax.set_title(title_text, fontsize=f_sz, fontweight="bold",
-                     pad=(3.8 if size_mode == "atlas" else 2.2), color=border_color)
+        ax.set_title(title_text, fontsize=f_sz, fontweight="semibold",
+                     pad=(3.5 if size_mode == "atlas" else 2.2), color=border_color)
 
 
 def _clip_violin_at_x(ax, b_idx: int, keep: str):
@@ -463,7 +520,7 @@ def plot_half_split_violin(ax, df_in, x_col, y_col, hue_col, order_bins, palette
     sns.violinplot(
         ax=ax, data=df_plot, x=x_col, y=y_col, hue=hue_col, hue_order=ALGO_ORDER,
         order=order_bins, palette=palette, split=True, inner="quart",
-        bw_adjust=0.85, cut=0.0, linewidth=1.1, density_norm="width",
+        bw_adjust=0.85, cut=0.0, linewidth=1.0, density_norm="width",
     )
     for b_idx, b_label in enumerate(order_bins):
         sub_b = df_plot[df_plot[x_col] == b_label]
@@ -474,76 +531,90 @@ def plot_half_split_violin(ax, df_in, x_col, y_col, hue_col, order_bins, palette
         elif has_m and not has_g:
             _clip_violin_at_x(ax, b_idx, keep="right")
     if len(order_bins) == 6:
-        ax.axvline(3.5, color="#7f8c8d", ls="--", lw=1.2, alpha=0.85)
+        ax.axvline(3.5, color=C_GREY, ls="--", lw=1.1, alpha=0.85)
 
 
 def _unique_legend_handles():
-    terrain_handles = [
-        Line2D([0], [0], color=PALETTE_TERRAIN[t], lw=2.0, label=t)
-        for t in TERRAIN_ORDER
-    ]
+    terrain_handles = [Line2D([0], [0], color=PALETTE_TERRAIN[t], lw=1.8, label=t) for t in TERRAIN_ORDER]
     style_handles = [
-        Line2D([0], [0], color="#334155", lw=2.0, ls="-", label="GHS (solid)"),
-        Line2D([0], [0], color="#334155", lw=2.0, ls="--", label="MCTS (dashed)"),
-        Line2D([0], [0], color="#7f8c8d", lw=1.3, ls=":", label="Y = X (100% unique)"),
+        Line2D([0], [0], color=C_SPINE, lw=1.8, ls="-", label="GHS (solid)"),
+        Line2D([0], [0], color=C_SPINE, lw=1.8, ls="--", label="MCTS (dashed)"),
+        Line2D([0], [0], color=C_GREY, lw=1.1, ls=":", label="Y = X (100% unique)"),
     ]
     return terrain_handles + style_handles
 
 
-def save_pdf(fig, out_path: Path, pad_inches: float = 0.05):
+def save_pdf(fig, out_path: Path, pad_inches: float = 0.03):
     fig.savefig(out_path, bbox_inches="tight", pad_inches=pad_inches)
     plt.close(fig)
     print(f"Saved {out_path.name}")
 
 
-# Main body Figure 2a: budget allocation and cumulative unique body plans (MPPI-MPC)
-def plot_p1_f2a_exploration_waste(df_mpc: pd.DataFrame, out_dir: Path):
-    configure_style("notebook")
-    df_fair = df_mpc[df_mpc["iteration"] < FAIR_BUDGET]
-    ct = pd.crosstab(df_fair["group"], df_fair["eval_category"], normalize="index") * 100.0
-    cat_order = ["Unique Morphology (1st Eval)", "Repeated Clone (Eval >= 2)"]
-    ct = ct.reindex(GROUP_ORDER)[cat_order]
+# ======================================================================
+# MAIN BODY FIGURE 2a: Clean non-redundant unique exploration curves (6.50 in)
+# ======================================================================
+def plot_p1_f2a_unique_curves(df_mpc: pd.DataFrame, out_dir: Path):
+    configure_style(base_pt=7.5)
+    fig, ax = plt.subplots(figsize=(TEXTWIDTH_IN, 1.48))
 
-    # Sized at 9.2 x 2.72 in -> at 0.99*textwidth (6.44 in), scale = 0.70 -> ~6.2-7.1 pt rendered.
-    fig, axes = plt.subplots(1, 2, figsize=(9.2, 2.72), gridspec_kw={"wspace": 0.21, "width_ratios": [1.24, 1.0]})
+    # Plot per-terrain mean curves faintly + overall algorithm mean with +/- SD band
+    for algo, col, ls in [("GHS", C_GHS, "-"), ("MCTS", C_MCTS, "-")]:
+        sub_a = df_mpc[df_mpc["algo"] == algo]
+        for t_name in TERRAIN_ORDER:
+            sub_t = sub_a[sub_a["terrain"] == t_name].groupby("iteration")["cumulative_unique"].mean()
+            ax.plot(sub_t.index, sub_t.values, color=col, lw=0.75, alpha=0.32, ls=ls, zorder=2)
+        grp_it = sub_a.groupby("iteration")["cumulative_unique"]
+        mean_y = grp_it.mean()
+        sd_y = grp_it.std()
+        ax.fill_between(mean_y.index, mean_y - sd_y, mean_y + sd_y, color=col, alpha=0.14, zorder=2)
+        ax.plot(mean_y.index, mean_y.values, color=col, lw=2.0, zorder=4)
 
-    ct.plot(kind="bar", stacked=True, ax=axes[0], color=["#27ae60", "#e74c3c"], edgecolor="#1e293b", lw=0.7, width=0.68)
-    axes[0].set_title("Budget Allocation (First 2,000 Evals, MPPI-MPC)", fontweight="bold", fontsize=9.8, pad=20)
-    axes[0].set_xlabel("Terrain & Algorithm", fontweight="bold", fontsize=9.2, labelpad=2)
-    axes[0].set_ylabel("Share of Evaluations (%)", fontweight="bold", fontsize=9.2)
-    short_g = [g.replace("NarrowTrench", "Trench").replace("LowTunnel", "LowT.").replace(" (", "\n").replace(")", "") for g in ct.index]
-    axes[0].set_xticks(range(len(short_g)))
-    axes[0].set_xticklabels(short_g, rotation=0, ha="center", fontsize=7.3, fontweight="bold")
-    axes[0].set_ylim(0, 102)
-    axes[0].tick_params(axis="y", labelsize=8.8)
-    for r_idx, (_, r_vals) in enumerate(ct.iterrows()):
-        u_p, c_p = r_vals["Unique Morphology (1st Eval)"], r_vals["Repeated Clone (Eval >= 2)"]
-        axes[0].text(r_idx, u_p / 2, f"{u_p:.0f}%", ha="center", va="center", color="white", fontweight="bold", fontsize=8.5)
-        axes[0].text(r_idx, u_p + c_p / 2, f"{c_p:.0f}%", ha="center", va="center", color="white", fontweight="bold", fontsize=8.5)
-    axes[0].legend(loc="lower center", bbox_to_anchor=(0.5, 1.00), ncol=2, fontsize=8.3, frameon=True, handlelength=1.4, columnspacing=0.9)
+    # Reference lines: 100% unique diagonal and fair 2,000-eval budget cutoff
+    ax.plot([0, 1950], [0, 1950], color=C_GREY, ls=":", lw=1.0, zorder=1)
+    ax.text(800, 990, "Y = X (100% unique)", color=C_GREY, fontsize=7.0, rotation=24, ha="center", va="bottom")
+    ax.axvline(FAIR_BUDGET, color=C_GREY, ls="--", lw=0.85, zorder=1)
+    ax.text(FAIR_BUDGET + 45, 1820, "Fair cutoff (2,000 evals)", color=C_GREY, fontsize=6.9, ha="left", va="top")
 
-    sns.lineplot(
-        ax=axes[1], data=df_mpc, x="iteration", y="cumulative_unique",
-        hue="terrain", hue_order=TERRAIN_ORDER, style="algo", style_order=ALGO_ORDER,
-        palette=PALETTE_TERRAIN, lw=1.9, errorbar="sd", legend=False,
+    # Compute exact data-driven end ranges for direct end-of-curve annotations
+    ghs_end = df_mpc[(df_mpc["algo"] == "GHS") & (df_mpc["iteration"] == 1999)].groupby("terrain")["cumulative_unique"].mean()
+    mcts_2k = df_mpc[(df_mpc["algo"] == "MCTS") & (df_mpc["iteration"] == 1999)].groupby("terrain")["cumulative_unique"].mean()
+    mcts_3k = df_mpc[(df_mpc["algo"] == "MCTS") & (df_mpc["iteration"] == 2999)].groupby("terrain")["cumulative_unique"].mean()
+
+    ghs_mid = float(ghs_end.mean())
+    mcts_mid = float(mcts_3k.mean())
+    ax.scatter([2000], [ghs_mid], color=C_GHS, s=20, zorder=5)
+    ax.scatter([3000], [mcts_mid], color=C_MCTS, s=20, zorder=5)
+
+    ax.annotate(
+        f"GHS (5 terrains): 77–82% clones\n({ghs_end.min():.0f}–{ghs_end.max():.0f} unique at 2,000 evals)",
+        xy=(2000, ghs_mid), xytext=(2110, ghs_mid),
+        ha="left", va="center", fontsize=7.3, color=C_GHS, fontweight="semibold",
+        arrowprops=dict(arrowstyle="-", color=C_GHS, lw=0.8),
     )
-    max_it = int(df_mpc["iteration"].max())
-    axes[1].plot([0, max_it], [0, max_it], color="#7f8c8d", ls=":", lw=1.2)
-    axes[1].set_title("Cumulative Unique Body Plans (Mean ± SD)", fontweight="bold", fontsize=9.8, pad=7)
-    axes[1].set_xlabel("Search Iteration (count)", fontweight="bold", fontsize=9.2, labelpad=2)
-    axes[1].set_ylabel("Unique Plans (count)", fontweight="bold", fontsize=9.2)
-    axes[1].set_ylim(0, max(df_mpc["cumulative_unique"]) * 1.15)
-    axes[1].tick_params(labelsize=8.8)
-    axes[1].legend(handles=_unique_legend_handles(), loc="upper left", fontsize=7.6, ncol=2,
-                   frameon=True, framealpha=0.94, handlelength=1.5, columnspacing=0.75, labelspacing=0.25)
+    ax.annotate(
+        f"MCTS (5 terrains): 53–57% unique\n({mcts_2k.min():.0f}–{mcts_2k.max():.0f} at 2k; {mcts_3k.min():.0f}–{mcts_3k.max():.0f} at 3k)",
+        xy=(3000, mcts_mid), xytext=(3065, mcts_mid - 45),
+        ha="left", va="center", fontsize=7.3, color=C_MCTS, fontweight="semibold",
+        arrowprops=dict(arrowstyle="-", color=C_MCTS, lw=0.8),
+    )
 
-    clean_axes(axes)
-    save_pdf(fig, out_dir / "p1_f2a_exploration_waste.pdf", pad_inches=0.04)
+    ax.set_xlim(0, 4120)
+    ax.set_xticks([0, 500, 1000, 1500, 2000, 2500, 3000])
+    ax.set_ylim(0, 1950)
+    ax.set_yticks([0, 500, 1000, 1500])
+    ax.set_xlabel("Search iteration (MPPI-MPC, 3 seeds × 5 terrains)", fontsize=7.8)
+    ax.set_ylabel("Unique body plans", fontsize=7.8)
+    clean_axes(ax, grid_axis="y")
+    fig.subplots_adjust(left=0.095, right=0.992, bottom=0.25, top=0.96)
+    save_pdf(fig, out_dir / "p1_f2a_exploration_waste.pdf", pad_inches=0.03)
 
 
-# Main body Figure 2b: converged morphological shift (MPC vs Open-Loop)
-def plot_p1_f2b_morphology_shift(df_mpc: pd.DataFrame, df_ol: pd.DataFrame, out_dir: Path):
-    configure_style("notebook")
+# ======================================================================
+# MAIN BODY FIGURE 2b: Converged descriptors + 2D FK silhouettes (6.50 in)
+# ======================================================================
+def plot_p1_f2b_morphology_shift(df_mpc: pd.DataFrame, df_ol: pd.DataFrame,
+                                 champs_mpc: list[dict], champs_ol: list[dict], out_dir: Path):
+    configure_style(base_pt=7.5)
     late_mpc = pd.concat([g.sort_values("iteration").tail(150) for _, g in df_mpc.groupby("run_id")], ignore_index=True)
     late_ol = pd.concat([g.sort_values("iteration").tail(150) for _, g in df_ol.groupby("run_id")], ignore_index=True)
     cols = ["terrain", "n_segments", "n_leg_pairs", "total_dof", "mean_leg_length"]
@@ -552,169 +623,276 @@ def plot_p1_f2b_morphology_shift(df_mpc: pd.DataFrame, df_ol: pd.DataFrame, out_
         late_ol[cols].assign(Controller="Open-Loop (CMA-ES)"),
     ], ignore_index=True)
 
-    # Sized at 9.6 x 2.28 in -> at 0.99*textwidth (6.44 in), scale = 0.67 -> ~6.1-7.0 pt rendered.
-    fig, axes = plt.subplots(1, 4, figsize=(9.6, 2.28), gridspec_kw={"wspace": 0.38})
+    fig = plt.figure(figsize=(TEXTWIDTH_IN, 1.82))
+    gs_main = gridspec.GridSpec(1, 5, figure=fig, width_ratios=[1.0, 1.0, 1.0, 1.0, 0.92],
+                                left=0.065, right=0.992, bottom=0.24, top=0.79, wspace=0.44)
+
     panels = [
-        ("n_leg_pairs", "Limb Pairs", "Limb Pairs (count)"),
-        ("total_dof", "Active Motors", "Active Motors (DOF)"),
-        ("n_segments", "Spine Segments", "Spine Segs (count)"),
-        ("mean_leg_length", "Mean Limb Length", "Limb Length (m)"),
+        ("n_leg_pairs", "Limb pairs", "Count"),
+        ("total_dof", "Active motors", "DOF (count)"),
+        ("n_segments", "Spine segments", "Count"),
+        ("mean_leg_length", "Mean limb length", "Length (m)"),
     ]
-    short_t = ["LowT.", "Wall", "Step", "Gap", "Trench"]
-    for ax, (cy, tit, yl) in zip(axes, panels):
-        sns.barplot(
-            ax=ax, data=df_cmp, x="terrain", y=cy, order=TERRAIN_ORDER,
-            hue="Controller", palette=PAL_CTRL, edgecolor="#1e293b", lw=0.7, capsize=0.08, err_kws={"linewidth": 1.0},
-        )
-        ax.set_title(tit, fontweight="bold", fontsize=10.2, pad=4)
-        ax.set_xlabel("")
-        ax.set_ylabel(yl, fontweight="bold", fontsize=9.2, labelpad=2)
-        ax.set_xticks(range(len(short_t)))
-        ax.set_xticklabels(short_t, rotation=28, ha="right", fontsize=8.1, fontweight="bold")
-        ax.tick_params(axis="y", labelsize=8.8)
-        if ax.get_legend():
-            ax.get_legend().remove()
-    handles_c = [mpatches.Patch(facecolor=PAL_CTRL[k], edgecolor="#1e293b", lw=0.7, label=k) for k in PAL_CTRL]
-    fig.legend(handles=handles_c, loc="upper center", bbox_to_anchor=(0.5, 1.11), ncol=2, frameon=True, fontsize=9.5)
-    clean_axes(axes)
-    save_pdf(fig, out_dir / "p1_f2b_morphology_shift.pdf", pad_inches=0.04)
+    short_t = ["LowT", "Wall", "Step", "Gap", "Tr."]
+    bar_axes = []
+    for idx, (cy, tit, yl) in enumerate(panels):
+        ax = fig.add_subplot(gs_main[0, idx])
+        bar_axes.append(ax)
+        x = np.arange(len(TERRAIN_ORDER))
+        w = 0.36
+        for off, ctrl_lbl, col in [(-w / 2, "Closed-Loop (MPC)", C_MPC), (w / 2, "Open-Loop (CMA-ES)", C_OL)]:
+            means, cis = [], []
+            sub_c = df_cmp[df_cmp["Controller"] == ctrl_lbl]
+            for t_n in TERRAIN_ORDER:
+                vals = sub_c.loc[sub_c["terrain"] == t_n, cy].values
+                means.append(float(np.mean(vals)))
+                cis.append(1.96 * float(np.std(vals, ddof=1)) / np.sqrt(max(1, len(vals))))
+            ax.bar(x + off, means, width=w, yerr=cis, color=col, edgecolor=C_SPINE, lw=0.45,
+                   capsize=1.5, error_kw={"elinewidth": 0.75, "ecolor": C_SPINE}, zorder=3)
+        ax.set_title(tit, fontsize=7.8, fontweight="semibold", pad=4)
+        ax.set_ylabel(yl, fontsize=7.4, labelpad=2)
+        ax.set_xticks(x)
+        ax.set_xticklabels(short_t, rotation=32, ha="right", fontsize=7.0)
+        ax.yaxis.set_major_locator(plt.MaxNLocator(4))
+    clean_axes(bar_axes, grid_axis="y")
 
+    # 5th column: 2 stacked 2D FK champion silhouettes comparing MPC vs Open-Loop
+    gs_sil = gs_main[0, 4].subgridspec(2, 1, hspace=0.40)
+    mpc_sal = next(c for c in champs_mpc if c["terrain"] == "NarrowTrench" and c["algo"] == "MCTS" and c["seed_idx"] == 1)
+    ol_wide = next(c for c in champs_ol if c["terrain"] == "Wall" and c["algo"] == "GHS" and c["seed_idx"] == 1)
+    ax_s1 = fig.add_subplot(gs_sil[0, 0])
+    draw_robot_2d(ax_s1, mpc_sal["fk_links"], border_color=C_MPC, title_text="MPC: 4-limb", size_mode="thumb")
+    ax_s2 = fig.add_subplot(gs_sil[1, 0])
+    draw_robot_2d(ax_s2, ol_wide["fk_links"], border_color=C_OL, title_text="Open-Loop: wide", size_mode="thumb")
 
-# Main body Figure 3: side-by-side compact cross-terrain transfer matrices
-def plot_p1_f3_transfer_comparison(out_dir: Path):
-    sns.set_theme(style="white", context="notebook")
-    plt.rcParams.update({"pdf.fonttype": 42, "ps.fonttype": 42, "font.family": "DejaVu Sans"})
-    # Sized at 8.6 x 3.72 in -> at 0.99*textwidth (6.44 in), scale = 0.75 -> ~6.3-7.8 pt rendered.
-    fig, axes = plt.subplots(1, 2, figsize=(8.6, 3.72), gridspec_kw={"wspace": 0.21})
-
-    specs = [
-        (axes[0], CROSS_MPC_CSV, "(a) Closed-Loop (MPPI-MPC)", True),
-        (axes[1], CROSS_OL_CSV, "(b) Open-Loop (CMA-ES)", False),
+    handles = [
+        mpatches.Patch(facecolor=C_MPC, edgecolor=C_SPINE, lw=0.45, label="Closed-Loop (MPPI-MPC)"),
+        mpatches.Patch(facecolor=C_OL, edgecolor=C_SPINE, lw=0.45, label="Open-Loop (CMA-ES)"),
     ]
-    short_cols = ["LowT.", "Wall", "Step", "Gap", "Trench", "Flat"]
+    fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.45, 1.02), ncol=2, fontsize=7.4, frameon=False)
+    save_pdf(fig, out_dir / "p1_f2b_morphology_shift.pdf", pad_inches=0.03)
 
-    for ax, csv_p, title, show_ylabel in specs:
-        df_x = pd.read_csv(csv_p)
-        if "Seed_Type" in df_x.columns:
-            df_x = df_x[df_x["Seed_Type"] == "RandomEval"].copy()
-        piv_mean = df_x.pivot_table(index="Origin_Group", columns="Test_Terrain", values="Test_Reward", aggfunc="mean")
-        piv_pass = df_x.assign(passed=(df_x["Test_Reward"] > 4.35).astype(float) * 100.0).pivot_table(
-            index="Origin_Group", columns="Test_Terrain", values="passed", aggfunc="mean"
-        )
-        rows = [r for r in GROUP_ORDER if r in piv_mean.index]
-        cols = [c for c in TEST_TERRAIN_ORDER if c in piv_mean.columns]
-        piv_mean, piv_pass = piv_mean.loc[rows, cols], piv_pass.loc[rows, cols]
-        piv_rel = (piv_mean - piv_mean.mean(axis=0)) / piv_mean.mean(axis=0) * 100.0
 
-        annot = np.empty(piv_mean.shape, dtype=object)
-        for i in range(piv_mean.shape[0]):
-            for j in range(piv_mean.shape[1]):
-                annot[i, j] = f"{piv_rel.iloc[i, j]:+.1f}%\n({piv_pass.iloc[i, j]:.0f}%)"
+# ======================================================================
+# MAIN BODY FIGURE 3 (REDESIGNED): Rigid-body conflict plane + pass-rate breakdown (6.50 in)
+# ======================================================================
+def _nondominated_xy(xs, ys):
+    pts = sorted(zip(xs, ys), key=lambda p: (-p[0], -p[1]))
+    nd, best_y = [], -1e9
+    for x, y in pts:
+        if y > best_y + 1e-9:
+            nd.append((x, y))
+            best_y = y
+    nd.sort(key=lambda p: p[0])
+    return [p[0] for p in nd], [p[1] for p in nd]
 
-        vlim = max(5.0, float(np.nanmax(np.abs(piv_rel.values))) + 0.4)
-        hm = sns.heatmap(
-            piv_rel, annot=annot, fmt="", cmap="RdYlGn", vmin=-vlim, vmax=vlim, center=0.0,
-            ax=ax, linewidths=0.65, linecolor="#334155",
-            annot_kws={"fontsize": 7.7, "fontweight": "bold", "linespacing": 0.98},
-            cbar_kws={"label": "Rel. Adv. (%)", "pad": 0.02, "fraction": 0.048, "aspect": 26},
-        )
-        cbar = hm.collections[0].colorbar
-        cbar.ax.tick_params(labelsize=8.2)
-        cbar.set_label("Rel. Adv. (%)", fontsize=8.8, fontweight="bold")
 
-        for c_idx, col_t in enumerate(piv_mean.columns):
-            best_r = int(np.argmax(piv_mean[col_t].values))
-            ax.add_patch(Rectangle((c_idx, best_r), 1, 1, fill=False, edgecolor="#f1c40f", lw=2.4, zorder=12))
-            for r_idx, row_lbl in enumerate(piv_mean.index):
-                if row_lbl.startswith(f"{col_t} ("):
-                    ax.add_patch(Rectangle((c_idx, r_idx), 1, 1, fill=False, edgecolor="#1e293b", lw=1.6, ls="--", zorder=11))
+def plot_p1_f3_rigid_conflict(champs_mpc: list[dict], champs_ol: list[dict], out_dir: Path):
+    configure_style(base_pt=7.5)
 
-        ax.set_title(title, fontsize=10.4, fontweight="bold", pad=5)
-        ax.set_xlabel("Test Terrain", fontsize=9.2, fontweight="bold", labelpad=3)
-        ax.set_xticklabels(short_cols, fontsize=8.5, fontweight="bold", rotation=0)
-        if show_ylabel:
-            ax.set_ylabel("Champion Origin (Terrain & Algo)", fontsize=9.2, fontweight="bold", labelpad=3)
-            short_rows = [r.replace("NarrowTrench", "Trench").replace("LowTunnel", "LowT.") for r in rows]
-            ax.set_yticklabels(short_rows, fontsize=8.5, fontweight="bold", rotation=0)
+    def _summarize(csv_path: Path):
+        df = pd.read_csv(csv_path)
+        if "Seed_Type" in df.columns:
+            df = df[df["Seed_Type"] == "RandomEval"].copy()
+        df["passed"] = (df["Test_Reward"] > 4.35).astype(float) * 100.0
+        rows = []
+        for g in GROUP_ORDER:
+            sub = df[df["Origin_Group"] == g]
+            op_pass = float(sub[sub["Test_Terrain"].isin(OPEN_TERRAINS)]["passed"].mean())
+            tr_pass = float(sub[sub["Test_Terrain"] == "NarrowTrench"]["passed"].mean())
+            rows.append({"group": g, "open_pass": op_pass, "trench_pass": tr_pass})
+        return pd.DataFrame(rows)
+
+    sum_mpc = _summarize(CROSS_MPC_CSV)
+    sum_ol = _summarize(CROSS_OL_CSV)
+
+    fig = plt.figure(figsize=(TEXTWIDTH_IN, 2.62))
+    gs = gridspec.GridSpec(1, 2, figure=fig, width_ratios=[1.22, 1.0],
+                           left=0.075, right=0.985, bottom=0.16, top=0.83, wspace=0.32)
+
+    # --- Panel (a): 2D Rigid-Body Trade-Off Plane (Open Terrains vs. NarrowTrench) ---
+    ax_a = fig.add_subplot(gs[0, 0])
+
+    # Highlight the empty Open-Loop upper-right trade-off region
+    ax_a.add_patch(Rectangle((52, 32), 54, 73, facecolor="#F5F3F9", edgecolor="none", alpha=0.55, zorder=0))
+
+    # Pareto envelopes
+    mx, my = _nondominated_xy(sum_mpc["open_pass"], sum_mpc["trench_pass"])
+    ox, oy = _nondominated_xy(sum_ol["open_pass"], sum_ol["trench_pass"])
+    ax_a.plot(mx, my, color=C_MPC, lw=1.45, ls="-", alpha=0.85, zorder=2)
+    ax_a.plot(ox, oy, color=C_OL, lw=1.45, ls="-", alpha=0.85, zorder=2)
+
+    ax_a.scatter(sum_mpc["open_pass"], sum_mpc["trench_pass"], color=C_MPC, marker="o", s=28,
+                 edgecolors="white", lw=0.45, label="Closed-Loop (MPPI-MPC)", zorder=4)
+    ax_a.scatter(sum_ol["open_pass"], sum_ol["trench_pass"], color=C_OL, marker="s", s=28,
+                 edgecolors="white", lw=0.45, label="Open-Loop (CMA-ES)", zorder=4)
+
+    # Highlight key specialists with direct non-overlapping annotations
+    mpc_tr = sum_mpc[sum_mpc["group"] == "NarrowTrench (MCTS)"].iloc[0]
+    ax_a.scatter([mpc_tr["open_pass"]], [mpc_tr["trench_pass"]], color=C_MPC, marker="*", s=78,
+                 edgecolors=C_INK, lw=0.55, zorder=6)
+    ax_a.annotate("MPC generalist\nTrench (MCTS)", xy=(mpc_tr["open_pass"], mpc_tr["trench_pass"]),
+                  xytext=(48, 92), ha="center", va="center", fontsize=6.8, color=C_MPC, fontweight="semibold",
+                  arrowprops=dict(arrowstyle="->", color=C_MPC, lw=0.85))
+
+    ol_wall = sum_ol[sum_ol["group"] == "Wall (GHS)"].iloc[0]
+    ax_a.annotate("Wall (GHS)\nwide 2-limb", xy=(ol_wall["open_pass"], ol_wall["trench_pass"]),
+                  xytext=(55, 22), ha="center", va="center", fontsize=6.8, color=C_OL, fontweight="semibold",
+                  arrowprops=dict(arrowstyle="->", color=C_OL, lw=0.8))
+
+    ol_tr = sum_ol[sum_ol["group"] == "NarrowTrench (MCTS)"].iloc[0]
+    ax_a.annotate("Trench (OL)\ncompact", xy=(ol_tr["open_pass"], ol_tr["trench_pass"]),
+                  xytext=(41, 61), ha="center", va="bottom", fontsize=6.8, color=C_OL, fontweight="semibold",
+                  arrowprops=dict(arrowstyle="->", color=C_OL, lw=0.8))
+
+    ax_a.text(60, 50, "Empty under\nOpen-Loop", ha="center", va="center",
+              fontsize=6.8, color="#7A5230", style="italic")
+    ax_a.annotate("", xy=(85, 79), xytext=(69, 60),
+                  arrowprops=dict(arrowstyle="->", color=C_MPC, lw=1.0, ls="--"))
+    ax_a.text(74, 72, "MPC\nmasks", ha="right", va="center", fontsize=6.6, color=C_MPC)
+
+    ax_a.text(61, -7.5, "7 non-native OL groups: 0%", ha="center", va="top", fontsize=6.6, color="#7A5230")
+
+    # Embed 2 crisp 2D FK silhouettes in the completely empty x < 35 left band
+    ol_tr_ch = next(c for c in champs_ol if c["terrain"] == "NarrowTrench" and c["algo"] == "MCTS" and c["seed_idx"] == 2)
+    ol_wall_ch = next(c for c in champs_ol if c["terrain"] == "Wall" and c["algo"] == "GHS" and c["seed_idx"] == 1)
+    ax_i1 = ax_a.inset_axes([0.03, 0.56, 0.23, 0.36])
+    draw_robot_2d(ax_i1, ol_tr_ch["fk_links"], border_color=C_OL, title_text="Compact", size_mode="thumb")
+    ax_i2 = ax_a.inset_axes([0.03, 0.08, 0.23, 0.36])
+    draw_robot_2d(ax_i2, ol_wall_ch["fk_links"], border_color=C_OL, title_text="Wide", size_mode="thumb")
+
+    ax_a.set_xlim(0, 108)
+    ax_a.set_ylim(-14, 108)
+    ax_a.set_xticks([0, 25, 50, 75, 100])
+    ax_a.set_yticks([0, 25, 50, 75, 100])
+    ax_a.set_title("(a) Rigid-body conflict plane (10 groups)", fontsize=8.0, fontweight="semibold", pad=5)
+    ax_a.set_xlabel("Open-terrain pass rate (% > 4.35)", fontsize=7.6)
+    ax_a.set_ylabel("NarrowTrench pass rate (% > 4.35)", fontsize=7.6)
+    clean_axes(ax_a, grid_axis="both")
+
+    # --- Panel (b): Stacked horizontal pass-rate breakdown (MPPI-MPC vs Open-Loop) ---
+    gs_b = gs[0, 1].subgridspec(2, 1, hspace=0.28)
+    cats = ["Trench (MCTS)", "Trench (GHS)", "Wall (GHS)", "Other 7 groups"]
+
+    def _cat_vals(df_s: pd.DataFrame):
+        special = ["NarrowTrench (MCTS)", "NarrowTrench (GHS)", "Wall (GHS)"]
+        out_op, out_tr = [], []
+        for g in special:
+            r = df_s[df_s["group"] == g].iloc[0]
+            out_op.append(r["open_pass"])
+            out_tr.append(r["trench_pass"])
+        other = df_s[~df_s["group"].isin(special)]
+        out_op.append(float(other["open_pass"].mean()))
+        out_tr.append(float(other["trench_pass"].mean()))
+        return out_op, out_tr
+
+    b_axes = []
+    for row_i, (df_s, ctrl_title, col_main, col_light) in enumerate([
+        (sum_mpc, "(b) Pass rate: MPPI-MPC", C_MPC, "#B2A8CE"),
+        (sum_ol, "Open-Loop (CMA-ES)", C_OL, "#F2C696"),
+    ]):
+        ax_b = fig.add_subplot(gs_b[row_i, 0])
+        b_axes.append(ax_b)
+        v_op, v_tr = _cat_vals(df_s)
+        y = np.arange(len(cats))[::-1]
+        h = 0.39
+        b1 = ax_b.barh(y + h / 2, v_op, height=h * 0.92, color=col_main, edgecolor=C_SPINE, lw=0.45)
+        b2 = ax_b.barh(y - h / 2, v_tr, height=h * 0.92, color=col_light, edgecolor=col_main, lw=0.65, hatch="///")
+        for rect, val in zip(b1, v_op):
+            ax_b.text(val + 2.0, rect.get_y() + rect.get_height() / 2 + 0.03, f"{val:.0f}%",
+                      ha="left", va="center", fontsize=6.4, color=C_INK)
+        for rect, val in zip(b2, v_tr):
+            ax_b.text(val + 2.0, rect.get_y() + rect.get_height() / 2 - 0.03, f"{val:.0f}%",
+                      ha="left", va="center", fontsize=6.4, color=C_INK)
+        ax_b.set_yticks(y)
+        ax_b.set_yticklabels(cats, fontsize=7.0)
+        ax_b.set_xlim(0, 118)
+        ax_b.set_xticks([0, 25, 50, 75, 100])
+        ax_b.set_title(ctrl_title, fontsize=7.8, fontweight="semibold", pad=3)
+        if row_i == 0:
+            ax_b.set_xticklabels([])
         else:
-            ax.set_ylabel("")
-            ax.set_yticklabels([])
-            ax.tick_params(axis="y", length=0)
+            ax_b.set_xlabel("Pass rate (% runs > 4.35)", fontsize=7.6)
+    clean_axes(b_axes, grid_axis="x")
 
-    save_pdf(fig, out_dir / "p1_f3_transfer_comparison.pdf", pad_inches=0.05)
+    leg_handles = [
+        Line2D([0], [0], color=C_MPC, lw=1.45, marker="o", ms=4.2, label="MPPI-MPC"),
+        Line2D([0], [0], color=C_OL, lw=1.45, marker="s", ms=4.2, label="Open-Loop (CMA-ES)"),
+        mpatches.Patch(facecolor="#666666", edgecolor=C_SPINE, lw=0.5, label="Open terrains (solid)"),
+        mpatches.Patch(facecolor="#D9D9D9", edgecolor=C_SPINE, lw=0.6, hatch="///", label="NarrowTrench (hatched)"),
+    ]
+    fig.legend(handles=leg_handles, loc="upper center", bbox_to_anchor=(0.52, 0.99), ncol=4,
+               fontsize=7.0, frameon=False, handlelength=1.4, columnspacing=0.9)
+    save_pdf(fig, out_dir / "p1_f3_rigid_conflict.pdf", pad_inches=0.03)
 
 
-# Appendix B: Open-Loop 30-run convergence curves
+# ======================================================================
+# APPENDIX B FIGURES (Unified Sans-Serif DA, same semantic palette, RdBu_r heatmaps)
+# ======================================================================
 def plot_si_openloop_convergence(df_ol: pd.DataFrame, out_dir: Path):
-    configure_style("notebook")
-    fig, axes = plt.subplots(2, 3, figsize=(13.8, 6.4), sharey=True)
+    configure_style(base_pt=8.5)
+    fig, axes = plt.subplots(2, 3, figsize=(11.5, 5.2), sharey=True)
     for idx_t, t_name in enumerate(TERRAIN_ORDER):
         ax = axes[idx_t // 3, idx_t % 3]
         sub_t = df_ol[df_ol["terrain"] == t_name]
         sns.lineplot(ax=ax, data=sub_t, x="iteration", y="best_so_far", hue="algo", hue_order=ALGO_ORDER,
-                     palette=PALETTE_ALGO, lw=2.1, errorbar="sd")
+                     palette=PALETTE_ALGO, lw=1.8, errorbar="sd")
         sns.lineplot(ax=ax, data=sub_t, x="iteration", y="rolling_reward", hue="algo", hue_order=ALGO_ORDER,
-                     palette=PALETTE_ALGO, lw=1.35, ls="--", alpha=0.80, errorbar=None, legend=False)
-        ax.axvline(FAIR_BUDGET, color="#7f8c8d", ls=":", lw=1.3)
-        ax.axhline(4.0, color="#c0392b", ls=":", lw=1.1, alpha=0.75)
-        ax.set_title(f"{t_name} (Best-So-Far ± SD | Rolling Mean)", fontweight="bold", fontsize=10.5)
-        ax.set_xlabel("Search Iteration (count)", fontweight="bold", fontsize=10.0)
-        ax.set_ylabel("Reward (dimensionless)", fontweight="bold", fontsize=10.0)
+                     palette=PALETTE_ALGO, lw=1.2, ls="--", alpha=0.75, errorbar=None, legend=False)
+        ax.axvline(FAIR_BUDGET, color=C_GREY, ls=":", lw=1.1)
+        ax.axhline(4.0, color=C_CLONE, ls=":", lw=1.0, alpha=0.7)
+        ax.set_title(f"{t_name} (Best ± SD | Rolling)", fontsize=9.2, fontweight="semibold")
+        ax.set_xlabel("Search iteration (count)", fontsize=8.5)
+        ax.set_ylabel("Reward (dimensionless)", fontsize=8.5)
         ax.set_ylim(3.75, 5.10)
-        ax.tick_params(labelsize=9.2)
-        ax.legend(loc="lower right", fontsize=9.0, frameon=True)
+        ax.legend(loc="lower right", fontsize=8.0, frameon=False)
 
     ax_g = axes[1, 2]
     df_fair = df_ol[df_ol["iteration"] <= FAIR_BUDGET]
     sns.lineplot(ax=ax_g, data=df_fair, x="iteration", y="best_so_far", hue="terrain", hue_order=TERRAIN_ORDER,
-                 palette=PALETTE_TERRAIN, lw=2.2, errorbar=None)
+                 palette=PALETTE_TERRAIN, lw=1.9, errorbar=None)
     ax_g.set_xlim(0, FAIR_BUDGET)
-    ax_g.set_title("All Terrains Overview (0–2,000 Iters)", fontweight="bold", fontsize=10.5)
-    ax_g.set_xlabel("Search Iteration (GHS + MCTS Mean)", fontweight="bold", fontsize=10.0)
-    ax_g.tick_params(labelsize=9.2)
-    ax_g.legend(loc="lower right", fontsize=8.8, frameon=True)
+    ax_g.set_title("All terrains overview (0–2,000 iters)", fontsize=9.2, fontweight="semibold")
+    ax_g.set_xlabel("Search iteration (GHS + MCTS mean)", fontsize=8.5)
+    ax_g.legend(loc="lower right", fontsize=7.8, frameon=False)
 
-    clean_axes(axes)
-    plt.suptitle("Optimization Convergence Across All 30 Runs — Open-Loop (CMA-ES)", fontsize=13.5, fontweight="bold", y=1.01)
-    plt.tight_layout()
+    clean_axes(axes, grid_axis="y")
+    fig.tight_layout()
     save_pdf(fig, out_dir / "si_p1_openloop_convergence.pdf")
 
 
-# Appendix B: Open-Loop clone farming, derivation depth, and converged archetypes
 def plot_si_clone_farming_archetypes(df_ol: pd.DataFrame, out_dir: Path):
-    configure_style("notebook")
-    fig, axes = plt.subplots(1, 3, figsize=(14.6, 4.4))
+    configure_style(base_pt=8.5)
+    fig, axes = plt.subplots(1, 3, figsize=(12.2, 3.75))
     df_fair = df_ol[df_ol["iteration"] < FAIR_BUDGET]
     clone_stats = []
     for (terrain, algo, seed), grp in df_fair.groupby(["terrain", "algo", "seed"]):
         _, top_cnt = Counter(grp["canonical_id"]).most_common(1)[0]
         clone_stats.append({"terrain": terrain, "algo": algo, "top_clone_pct": 100.0 * top_cnt / len(grp)})
     sns.barplot(ax=axes[0], data=pd.DataFrame(clone_stats), x="terrain", y="top_clone_pct", order=TERRAIN_ORDER,
-                hue="algo", hue_order=ALGO_ORDER, palette=PALETTE_ALGO, capsize=0.08, edgecolor="#1e293b")
-    axes[0].set_title(f"(a) Top-1 Clone Farming (First {FAIR_BUDGET:,} Evals)", fontweight="bold", fontsize=10.8)
-    axes[0].set_xlabel("Terrain", fontweight="bold", fontsize=10.0)
-    axes[0].set_ylabel("Share on #1 Body (%)", fontweight="bold", fontsize=10.0)
+                hue="algo", hue_order=ALGO_ORDER, palette=PALETTE_ALGO, capsize=0.08, edgecolor=C_SPINE, lw=0.6)
+    axes[0].set_title(f"(a) Top-1 clone farming (first {FAIR_BUDGET:,} evals)", fontsize=9.2, fontweight="semibold")
+    axes[0].set_xlabel("Terrain", fontsize=8.5)
+    axes[0].set_ylabel("Share on #1 body (%)", fontsize=8.5)
     axes[0].set_xticks(range(len(TERRAIN_ORDER)))
-    axes[0].set_xticklabels(["LowT.", "Wall", "Step", "Gap", "Trench"], fontsize=9.2, fontweight="bold")
-    axes[0].tick_params(axis="y", labelsize=9.2)
-    axes[0].legend(title="Algo", loc="upper right", fontsize=8.8, title_fontsize=9.2, frameon=True)
+    axes[0].set_xticklabels(["LowT.", "Wall", "Step", "Gap", "Trench"], fontsize=8.0)
+    axes[0].legend(title="", loc="upper right", fontsize=8.0, frameon=False)
 
     plot_half_split_violin(axes[1], df_ol, "iter_bin", "derivation_steps", "algo", BIN_ORDER, PALETTE_ALGO)
-    axes[1].axhline(20, color="#e74c3c", ls=":", lw=1.8)
-    axes[1].set_title("(b) Derivation Depth (500-Step Tranches)", fontweight="bold", fontsize=10.8)
-    axes[1].set_xlabel("Iteration Tranches (steps)", fontweight="bold", fontsize=10.0)
-    axes[1].set_ylabel("Rule Sequence Length (max = 20)", fontweight="bold", fontsize=10.0)
+    axes[1].axhline(20, color=C_CLONE, ls=":", lw=1.5)
+    axes[1].set_title("(b) Derivation depth (500-step tranches)", fontsize=9.2, fontweight="semibold")
+    axes[1].set_xlabel("Iteration tranches (steps)", fontsize=8.5)
+    axes[1].set_ylabel("Rule sequence length (max = 20)", fontsize=8.5)
     axes[1].set_ylim(4, 21.5)
-    axes[1].tick_params(axis="x", rotation=24, labelsize=8.8)
-    axes[1].tick_params(axis="y", labelsize=9.2)
+    axes[1].tick_params(axis="x", rotation=24, labelsize=7.8)
     if axes[1].get_legend() is not None:
         axes[1].get_legend().remove()
     legend_v = [
-        mpatches.Patch(color=PALETTE_ALGO["GHS"], label="GHS (Left)"),
-        mpatches.Patch(color=PALETTE_ALGO["MCTS"], label="MCTS (Right)"),
-        Line2D([0], [0], color="#e74c3c", ls=":", lw=1.8, label="Max Depth (20)"),
+        mpatches.Patch(color=PALETTE_ALGO["GHS"], label="GHS (left)"),
+        mpatches.Patch(color=PALETTE_ALGO["MCTS"], label="MCTS (right)"),
+        Line2D([0], [0], color=C_CLONE, ls=":", lw=1.5, label="Max depth (20)"),
     ]
-    axes[1].legend(handles=legend_v, loc="lower right", fontsize=8.4, frameon=True)
+    axes[1].legend(handles=legend_v, loc="lower right", fontsize=7.6, frameon=False)
 
     late_500 = pd.concat([g.sort_values("iteration").tail(500) for _, g in df_ol.groupby("run_id")], ignore_index=True)
     ct = pd.crosstab(late_500["group"], late_500["archetype"], normalize="index") * 100.0
@@ -723,59 +901,56 @@ def plot_si_clone_farming_archetypes(df_ol: pd.DataFrame, out_dir: Path):
         if col not in ct.columns:
             ct[col] = 0.0
     ct = ct.reindex([g for g in GROUP_ORDER if g in ct.index])[arch_order]
-    ct.plot(kind="bar", stacked=True, ax=axes[2], color=["#95a5a6", "#e67e22", "#3498db", "#27ae60"], edgecolor="#1e293b", width=0.68)
-    axes[2].set_title("(c) Converged Archetype Share (Last 500 Iters)", fontweight="bold", fontsize=10.8, pad=34)
-    axes[2].set_xlabel("Terrain & Algorithm", fontweight="bold", fontsize=10.0)
-    axes[2].set_ylabel("Share of Evaluations (%)", fontweight="bold", fontsize=10.0)
+    ct.plot(kind="bar", stacked=True, ax=axes[2], color=[C_GREY, C_OL, C_MCTS, C_GHS], edgecolor=C_SPINE, lw=0.5, width=0.68)
+    axes[2].set_title("(c) Converged archetype share (last 500 iters)", fontsize=9.2, fontweight="semibold", pad=28)
+    axes[2].set_xlabel("Terrain & algorithm", fontsize=8.5)
+    axes[2].set_ylabel("Share of evaluations (%)", fontsize=8.5)
     short_g = [g.replace("NarrowTrench", "Trench").replace("LowTunnel", "LowT.") for g in ct.index]
-    axes[2].set_xticklabels(short_g, rotation=32, ha="right", fontsize=8.5, fontweight="bold")
-    axes[2].tick_params(axis="y", labelsize=9.2)
+    axes[2].set_xticks(range(len(short_g)))
+    axes[2].set_xticklabels(short_g, rotation=32, ha="right", fontsize=7.6)
     axes[2].set_ylim(0, 102)
-    axes[2].legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2, fontsize=7.9, frameon=True, columnspacing=0.8)
+    axes[2].legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2, fontsize=7.2, frameon=False, columnspacing=0.7)
 
-    clean_axes(axes)
-    plt.suptitle("Re-Evaluation Dynamics, Grammar Depth & Converged Archetypes — Open-Loop (CMA-ES)", fontsize=13.5, fontweight="bold", y=1.03)
-    plt.tight_layout()
+    clean_axes(axes, grid_axis="y")
+    fig.tight_layout()
     save_pdf(fig, out_dir / "si_p1_clone_farming_archetypes.pdf")
 
 
-# Appendix B: Open-Loop 3-panel exploration waste and 8-seed native variance
 def plot_si_openloop_exploration_waste(df_ol: pd.DataFrame, out_dir: Path):
-    configure_style("notebook")
+    configure_style(base_pt=8.5)
     df_fair = df_ol[df_ol["iteration"] < FAIR_BUDGET]
     ct = pd.crosstab(df_fair["group"], df_fair["eval_category"], normalize="index") * 100.0
     cat_order = ["Unique Morphology (1st Eval)", "Repeated Clone (Eval >= 2)"]
     ct = ct.reindex(GROUP_ORDER)[cat_order]
 
-    fig, axes = plt.subplots(1, 3, figsize=(15.0, 4.55))
-    ct.plot(kind="bar", stacked=True, ax=axes[0], color=["#27ae60", "#e74c3c"], edgecolor="#1e293b", width=0.68)
-    axes[0].set_title(f"(a) Budget Allocation (First {FAIR_BUDGET:,} Evals)", fontweight="bold", fontsize=10.8, pad=26)
-    axes[0].set_xlabel("Terrain & Algorithm", fontweight="bold", fontsize=10.0)
-    axes[0].set_ylabel("Share of Evaluations (%)", fontweight="bold", fontsize=10.0)
+    fig, axes = plt.subplots(1, 3, figsize=(12.6, 3.85))
+    ct.plot(kind="bar", stacked=True, ax=axes[0], color=[C_GHS, C_CLONE], edgecolor=C_SPINE, lw=0.5, width=0.68)
+    axes[0].set_title(f"(a) Budget allocation (first {FAIR_BUDGET:,} evals)", fontsize=9.2, fontweight="semibold", pad=22)
+    axes[0].set_xlabel("Terrain & algorithm", fontsize=8.5)
+    axes[0].set_ylabel("Share of evaluations (%)", fontsize=8.5)
     short_g = [g.replace("NarrowTrench", "Trench").replace("LowTunnel", "LowT.") for g in ct.index]
-    axes[0].set_xticklabels(short_g, rotation=32, ha="right", fontsize=8.5, fontweight="bold")
-    axes[0].tick_params(axis="y", labelsize=9.2)
+    axes[0].set_xticks(range(len(short_g)))
+    axes[0].set_xticklabels(short_g, rotation=32, ha="right", fontsize=7.6)
     axes[0].set_ylim(0, 102)
     for r_idx, (_, r_vals) in enumerate(ct.iterrows()):
         u_p, c_p = r_vals["Unique Morphology (1st Eval)"], r_vals["Repeated Clone (Eval >= 2)"]
-        axes[0].text(r_idx, u_p / 2, f"{u_p:.0f}%", ha="center", va="center", color="white", fontweight="bold", fontsize=8.6)
-        axes[0].text(r_idx, u_p + c_p / 2, f"{c_p:.0f}%", ha="center", va="center", color="white", fontweight="bold", fontsize=8.6)
-    axes[0].legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2, fontsize=8.0, frameon=True)
+        axes[0].text(r_idx, u_p / 2, f"{u_p:.0f}%", ha="center", va="center", color="white", fontsize=7.4, fontweight="semibold")
+        axes[0].text(r_idx, u_p + c_p / 2, f"{c_p:.0f}%", ha="center", va="center", color="white", fontsize=7.4, fontweight="semibold")
+    axes[0].legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2, fontsize=7.3, frameon=False)
 
     sns.lineplot(
         ax=axes[1], data=df_ol, x="iteration", y="cumulative_unique",
         hue="terrain", hue_order=TERRAIN_ORDER, style="algo", style_order=ALGO_ORDER,
-        palette=PALETTE_TERRAIN, lw=2.0, errorbar="sd", legend=False,
+        palette=PALETTE_TERRAIN, lw=1.7, errorbar="sd", legend=False,
     )
     max_it = int(df_ol["iteration"].max())
-    axes[1].plot([0, max_it], [0, max_it], color="#7f8c8d", ls=":", lw=1.3)
-    axes[1].set_title("(b) Cumulative Unique Plans (Mean ± SD)", fontweight="bold", fontsize=10.8)
-    axes[1].set_xlabel("Search Iteration (count)", fontweight="bold", fontsize=10.0)
-    axes[1].set_ylabel("Unique Body Plans (count)", fontweight="bold", fontsize=10.0)
+    axes[1].plot([0, max_it], [0, max_it], color=C_GREY, ls=":", lw=1.1)
+    axes[1].set_title("(b) Cumulative unique plans (mean ± SD)", fontsize=9.2, fontweight="semibold")
+    axes[1].set_xlabel("Search iteration (count)", fontsize=8.5)
+    axes[1].set_ylabel("Unique body plans (count)", fontsize=8.5)
     axes[1].set_ylim(0, max(df_ol["cumulative_unique"]) * 1.15)
-    axes[1].tick_params(labelsize=9.2)
-    axes[1].legend(handles=_unique_legend_handles(), loc="upper left", fontsize=7.6, ncol=2,
-                   frameon=True, handlelength=1.4, columnspacing=0.75)
+    axes[1].legend(handles=_unique_legend_handles(), loc="upper left", fontsize=7.0, ncol=2, frameon=False,
+                   handlelength=1.3, columnspacing=0.65)
 
     df_x = pd.read_csv(CROSS_OL_CSV)
     if "Seed_Type" in df_x.columns:
@@ -792,35 +967,32 @@ def plot_si_openloop_exploration_waste(df_ol: pd.DataFrame, out_dir: Path):
     ]
 
     sns.violinplot(ax=axes[2], data=df_nat, x="Group_Short", y="Test_Reward", order=g_short,
-                   hue="Algo", hue_order=ALGO_ORDER, palette=PALETTE_ALGO, inner=None, alpha=0.28, cut=0, dodge=False, legend=False)
+                   hue="Algo", hue_order=ALGO_ORDER, palette=PALETTE_ALGO, inner=None, alpha=0.25, cut=0, dodge=False, legend=False)
     sns.stripplot(ax=axes[2], data=df_nat, x="Group_Short", y="Test_Reward", order=g_short,
-                  hue="Algo", hue_order=ALGO_ORDER, palette=PALETTE_ALGO, size=3.8, jitter=0.20, alpha=0.72,
-                  edgecolor="black", linewidth=0.35, dodge=False, legend=False)
+                  hue="Algo", hue_order=ALGO_ORDER, palette=PALETTE_ALGO, size=3.4, jitter=0.20, alpha=0.72,
+                  edgecolor=C_INK, linewidth=0.3, dodge=False, legend=False)
     means = df_nat.groupby("Group_Short")["Test_Reward"].mean()
     for x_i, g_lbl in enumerate(g_short):
         m_val = float(means[g_lbl])
-        axes[2].hlines(m_val, x_i - 0.28, x_i + 0.28, colors="#1e293b", lw=2.0, zorder=11)
-        axes[2].scatter([x_i], [m_val], color="#f1c40f", s=65, marker="D", edgecolors="#1e293b", linewidths=1.0,
-                        zorder=12, label=("8-Seed Mean" if x_i == 0 else None))
-    axes[2].axhline(4.00, color="#c0392b", ls="--", lw=1.4, label="Static Baseline (4.00)")
+        axes[2].hlines(m_val, x_i - 0.28, x_i + 0.28, colors=C_INK, lw=1.7, zorder=11)
+        axes[2].scatter([x_i], [m_val], color="#E9C46A", s=44, marker="D", edgecolors=C_INK, linewidths=0.8,
+                        zorder=12, label=("8-seed mean" if x_i == 0 else None))
+    axes[2].axhline(4.00, color=C_CLONE, ls="--", lw=1.2, label="Static baseline (4.00)")
     axes[2].set_ylim(3.90, max(5.05, float(df_nat["Test_Reward"].max()) + 0.18))
-    axes[2].set_title("(c) Eval-Seed Variance & Mean (Native)", fontweight="bold", fontsize=10.8)
-    axes[2].set_xlabel("Champion Group (3 × 8 Unseen Seeds)", fontweight="bold", fontsize=10.0)
-    axes[2].set_ylabel("Eval Reward (dimensionless)", fontweight="bold", fontsize=10.0)
+    axes[2].set_title("(c) Eval-seed variance & mean (native)", fontsize=9.2, fontweight="semibold")
+    axes[2].set_xlabel("Champion group (3 × 8 unseen seeds)", fontsize=8.5)
+    axes[2].set_ylabel("Eval reward (dimensionless)", fontsize=8.5)
     axes[2].set_xticks(range(len(g_short)))
-    axes[2].set_xticklabels(g_short, rotation=34, ha="right", fontsize=8.2, fontweight="bold")
-    axes[2].tick_params(axis="y", labelsize=9.2)
-    axes[2].legend(loc="lower right", fontsize=8.2, frameon=True)
+    axes[2].set_xticklabels(g_short, rotation=34, ha="right", fontsize=7.4)
+    axes[2].legend(loc="lower right", fontsize=7.4, frameon=False)
 
-    clean_axes(axes)
-    plt.suptitle("Search Efficiency & Native Evaluation Variance — Open-Loop (CMA-ES)", fontsize=13.5, fontweight="bold", y=1.03)
-    plt.tight_layout()
+    clean_axes(axes, grid_axis="y")
+    fig.tight_layout()
     save_pdf(fig, out_dir / "si_p1_openloop_exploration_waste.pdf")
 
 
-# Appendix B: Native algorithm inversion (MCTS - GHS) and open-loop opt_seed selection bias
 def plot_si_controller_and_seed_bias(out_dir: Path):
-    configure_style("notebook")
+    configure_style(base_pt=8.2)
     df_mpc_x = pd.read_csv(CROSS_MPC_CSV)
     df_ol_x = pd.read_csv(CROSS_OL_CSV)
     if "Seed_Type" in df_mpc_x.columns:
@@ -828,7 +1000,7 @@ def plot_si_controller_and_seed_bias(out_dir: Path):
     if "Seed_Type" in df_ol_x.columns:
         df_ol_x = df_ol_x[df_ol_x["Seed_Type"] == "RandomEval"].copy()
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.0, 3.8), gridspec_kw={"wspace": 0.24})
+    fig, axes = plt.subplots(1, 2, figsize=(9.6, 3.35), gridspec_kw={"wspace": 0.26})
 
     inv_rows = []
     for ctrl_lbl, df_c in [("Closed-Loop (MPC)", df_mpc_x), ("Open-Loop (CMA-ES)", df_ol_x)]:
@@ -840,8 +1012,8 @@ def plot_si_controller_and_seed_bias(out_dir: Path):
     df_inv = pd.DataFrame(inv_rows)
 
     sns.barplot(ax=axes[0], data=df_inv, x="Terrain", y="Delta", order=TERRAIN_ORDER,
-                hue="Controller", palette=PAL_CTRL, edgecolor="#1e293b", lw=0.8)
-    axes[0].axhline(0.0, color="#1e293b", lw=1.2)
+                hue="Controller", palette=PAL_CTRL, edgecolor=C_SPINE, lw=0.6)
+    axes[0].axhline(0.0, color=C_SPINE, lw=0.9)
     axes[0].set_ylim(-0.27, 0.49)
     for container in axes[0].containers:
         for bar in container:
@@ -851,15 +1023,14 @@ def plot_si_controller_and_seed_bias(out_dir: Path):
                 h + (0.015 if h >= 0 else -0.017),
                 f"{h:+.2f}",
                 ha="center", va=("bottom" if h >= 0 else "top"),
-                fontsize=8.6, fontweight="bold", color="#1e293b",
+                fontsize=7.6, color=C_INK,
             )
-    axes[0].set_title("(a) Native Algorithm Advantage: MCTS − GHS", fontweight="bold", fontsize=10.8, pad=7)
-    axes[0].set_xlabel("Native Terrain", fontweight="bold", fontsize=9.8)
-    axes[0].set_ylabel("Mean Reward Diff. (> 0 = MCTS)", fontweight="bold", fontsize=9.8)
+    axes[0].set_title("(a) Native algorithm advantage: MCTS − GHS", fontsize=9.2, fontweight="semibold", pad=6)
+    axes[0].set_xlabel("Native terrain", fontsize=8.5)
+    axes[0].set_ylabel("Mean reward diff. (> 0 = MCTS)", fontsize=8.5)
     axes[0].set_xticks(range(len(TERRAIN_ORDER)))
-    axes[0].set_xticklabels(["LowT.", "Wall", "Step", "Gap", "Trench"], fontsize=9.2, fontweight="bold")
-    axes[0].tick_params(axis="y", labelsize=9.2)
-    axes[0].legend(loc="upper left", fontsize=8.6, frameon=True)
+    axes[0].set_xticklabels(["LowT.", "Wall", "Step", "Gap", "Trench"], fontsize=8.0)
+    axes[0].legend(loc="upper left", fontsize=7.8, frameon=False)
 
     ol_nat = df_ol_x[df_ol_x["Origin_Terrain"] == df_ol_x["Test_Terrain"]]
     nat_stats = ol_nat.groupby(["Champion_ID", "Origin_Terrain"], as_index=False).agg(
@@ -874,37 +1045,37 @@ def plot_si_controller_and_seed_bias(out_dir: Path):
     )
     stage_map = {
         "Train_Max": "Training opt_seed (Winner's Curse)",
-        "Eval_Best8": "Re-Eval Best-of-8",
-        "Eval_Mean": "Re-Eval Mean (8 Unseen Seeds)",
+        "Eval_Best8": "Re-eval best-of-8",
+        "Eval_Mean": "Re-eval mean (8 unseen seeds)",
     }
     nat_melt["Stage"] = nat_melt["Stage"].map(stage_map)
     pal_stage = {
-        "Training opt_seed (Winner's Curse)": "#27ae60",
-        "Re-Eval Best-of-8": "#f39c12",
-        "Re-Eval Mean (8 Unseen Seeds)": "#e74c3c",
+        "Training opt_seed (Winner's Curse)": C_GHS,
+        "Re-eval best-of-8": C_OL,
+        "Re-eval mean (8 unseen seeds)": C_CLONE,
     }
     sns.barplot(
         ax=axes[1], data=nat_melt, x="Origin_Terrain", y="Reward", order=TERRAIN_ORDER,
         hue="Stage", hue_order=list(pal_stage.keys()), palette=pal_stage,
-        capsize=0.06, edgecolor="#1e293b", lw=0.8, err_kws={"linewidth": 1.1},
+        capsize=0.06, edgecolor=C_SPINE, lw=0.6, err_kws={"linewidth": 0.9},
     )
-    axes[1].axhline(4.00, color="#64748b", ls=":", lw=1.2)
-    axes[1].set_ylim(3.95, 5.12)
-    axes[1].set_title("(b) Open-Loop Selection Bias: Train vs. 8 Seeds", fontweight="bold", fontsize=10.8, pad=7)
-    axes[1].set_xlabel("Native Terrain", fontweight="bold", fontsize=9.8)
-    axes[1].set_ylabel("Reward (dim., ±95% CI)", fontweight="bold", fontsize=9.8)
+    axes[1].axhline(4.00, color=C_GREY, ls=":", lw=1.0)
+    axes[1].set_ylim(3.95, 5.14)
+    axes[1].set_title("(b) Open-loop selection bias: train vs. 8 seeds", fontsize=9.2, fontweight="semibold", pad=6)
+    axes[1].set_xlabel("Native terrain", fontsize=8.5)
+    axes[1].set_ylabel("Reward (dim., ±95% CI)", fontsize=8.5)
     axes[1].set_xticks(range(len(TERRAIN_ORDER)))
-    axes[1].set_xticklabels(["LowT.", "Wall", "Step", "Gap", "Trench"], fontsize=9.2, fontweight="bold")
-    axes[1].tick_params(axis="y", labelsize=9.2)
-    axes[1].legend(loc="upper right", fontsize=8.3, frameon=True)
+    axes[1].set_xticklabels(["LowT.", "Wall", "Step", "Gap", "Trench"], fontsize=8.0)
+    axes[1].legend(loc="upper right", fontsize=7.6, frameon=False)
 
-    clean_axes(axes)
+    clean_axes(axes, grid_axis="y")
+    fig.subplots_adjust(left=0.075, right=0.985, bottom=0.14, top=0.89, wspace=0.26)
     save_pdf(fig, out_dir / "si_p1_controller_and_seed_bias.pdf")
 
 
-# Appendix B: Full 2-panel transfer matrices (mean reward + rel adv %, pass rate % + SD)
 def plot_si_transfer_full(cross_csv: Path, label_ctrl: str, out_path: Path):
-    configure_style("notebook")
+    """Appendix B 10x6 transfer matrices using restrained diverging RdBu_r and sequential PuBu."""
+    configure_style(base_pt=8.2)
     df_x = pd.read_csv(cross_csv)
     if "Seed_Type" in df_x.columns:
         df_x = df_x[df_x["Seed_Type"] == "RandomEval"].copy()
@@ -928,96 +1099,91 @@ def plot_si_transfer_full(cross_csv: Path, label_ctrl: str, out_path: Path):
     short_cols = ["LowT.", "Wall", "Step", "Gap", "Trench", "Flat"]
     short_rows = [r.replace("NarrowTrench", "Trench").replace("LowTunnel", "LowT.") for r in rows]
 
-    fig, axes = plt.subplots(1, 2, figsize=(14.8, 5.9))
+    fig, axes = plt.subplots(1, 2, figsize=(12.8, 5.2))
     vlim = max(5.0, float(np.nanmax(np.abs(piv_rel.values))) + 0.5)
-    hm0 = sns.heatmap(piv_rel, annot=annot_l, fmt="", cmap="RdYlGn", vmin=-vlim, vmax=vlim, center=0.0,
-                      cbar_kws={"label": "Relative Advantage (%)", "pad": 0.02}, ax=axes[0],
-                      linewidths=0.7, linecolor="#333333", annot_kws={"fontsize": 9.2, "fontweight": "bold"})
-    hm0.collections[0].colorbar.ax.tick_params(labelsize=9.2)
-    hm0.collections[0].colorbar.set_label("Relative Advantage (%)", fontsize=10.2, fontweight="bold")
+    hm0 = sns.heatmap(piv_rel, annot=annot_l, fmt="", cmap="RdBu_r", vmin=-vlim, vmax=vlim, center=0.0,
+                      cbar_kws={"label": "Relative advantage (%)", "pad": 0.02}, ax=axes[0],
+                      linewidths=0.6, linecolor="#E5E7EB", annot_kws={"fontsize": 8.0})
+    hm0.collections[0].colorbar.ax.tick_params(labelsize=8.0)
+    hm0.collections[0].colorbar.set_label("Relative advantage (%)", fontsize=8.5)
     for c_idx, col_t in enumerate(piv_mean.columns):
-        axes[0].add_patch(Rectangle((c_idx, int(np.argmax(piv_mean[col_t].values))), 1, 1, fill=False, edgecolor="#f1c40f", lw=3.0, zorder=12))
+        axes[0].add_patch(Rectangle((c_idx, int(np.argmax(piv_mean[col_t].values))), 1, 1, fill=False, edgecolor="#D9822B", lw=2.4, zorder=12))
         for r_idx, row_lbl in enumerate(piv_mean.index):
             if row_lbl.startswith(f"{col_t} ("):
-                axes[0].add_patch(Rectangle((c_idx, r_idx), 1, 1, fill=False, edgecolor="#2c3e50", lw=2.0, ls="--", zorder=11))
-    axes[0].set_title(f"{label_ctrl}: Mean Reward & Rel. Adv. (%)\n(Gold = #1 | Dashed = Native)", fontweight="bold", fontsize=11.0)
-    axes[0].set_xlabel("Test Terrain", fontweight="bold", fontsize=10.5)
-    axes[0].set_ylabel("Champion Origin (Terrain & Algo)", fontweight="bold", fontsize=10.5)
-    axes[0].set_xticklabels(short_cols, fontsize=9.8, fontweight="bold", rotation=0)
-    axes[0].set_yticklabels(short_rows, fontsize=9.6, fontweight="bold", rotation=0)
+                axes[0].add_patch(Rectangle((c_idx, r_idx), 1, 1, fill=False, edgecolor=C_INK, lw=1.6, ls="--", zorder=11))
+    axes[0].set_title(f"{label_ctrl}: mean reward & rel. advantage (%)\n(Amber = #1 | Dashed = native)", fontsize=9.2, fontweight="semibold")
+    axes[0].set_xlabel("Test terrain", fontsize=8.6)
+    axes[0].set_ylabel("Champion origin (terrain & algo)", fontsize=8.6)
+    axes[0].set_xticklabels(short_cols, fontsize=8.2, rotation=0)
+    axes[0].set_yticklabels(short_rows, fontsize=8.0, rotation=0)
 
-    hm1 = sns.heatmap(piv_pass, annot=annot_r, fmt="", cmap="YlGnBu", vmin=0, vmax=100,
-                      cbar_kws={"label": "Obstacle Pass Rate (% > 4.35)", "pad": 0.02}, ax=axes[1],
-                      linewidths=0.7, linecolor="#333333", annot_kws={"fontsize": 9.2, "fontweight": "bold"})
-    hm1.collections[0].colorbar.ax.tick_params(labelsize=9.2)
-    hm1.collections[0].colorbar.set_label("Obstacle Pass Rate (% > 4.35)", fontsize=10.2, fontweight="bold")
-    axes[1].set_title(f"{label_ctrl}: Obstacle Clearing Rate (% > 4.35)\n(Cell SD in Reward Units)", fontweight="bold", fontsize=11.0)
-    axes[1].set_xlabel("Test Terrain", fontweight="bold", fontsize=10.5)
-    axes[1].set_ylabel("Champion Origin (Terrain & Algo)", fontweight="bold", fontsize=10.5)
-    axes[1].set_xticklabels(short_cols, fontsize=9.8, fontweight="bold", rotation=0)
-    axes[1].set_yticklabels(short_rows, fontsize=9.6, fontweight="bold", rotation=0)
+    hm1 = sns.heatmap(piv_pass, annot=annot_r, fmt="", cmap="PuBu", vmin=0, vmax=100,
+                      cbar_kws={"label": "Obstacle pass rate (% > 4.35)", "pad": 0.02}, ax=axes[1],
+                      linewidths=0.6, linecolor="#E5E7EB", annot_kws={"fontsize": 8.0})
+    hm1.collections[0].colorbar.ax.tick_params(labelsize=8.0)
+    hm1.collections[0].colorbar.set_label("Obstacle pass rate (% > 4.35)", fontsize=8.5)
+    axes[1].set_title(f"{label_ctrl}: obstacle clearing rate (% > 4.35)\n(Cell SD in reward units)", fontsize=9.2, fontweight="semibold")
+    axes[1].set_xlabel("Test terrain", fontsize=8.6)
+    axes[1].set_ylabel("Champion origin (terrain & algo)", fontsize=8.6)
+    axes[1].set_xticklabels(short_cols, fontsize=8.2, rotation=0)
+    axes[1].set_yticklabels(short_rows, fontsize=8.0, rotation=0)
 
-    plt.suptitle(f"Cross-Terrain Transfer Matrix — {label_ctrl}", fontsize=13.5, fontweight="bold", y=1.01)
-    plt.tight_layout()
+    fig.subplots_adjust(left=0.09, right=0.96, top=0.89, bottom=0.11, wspace=0.34)
     save_pdf(fig, out_path)
 
 
-# Appendix B: Hardware complexity (exact integer DOF) & limb span trade-offs
 def plot_si_dof_and_complexity(df_mpc: pd.DataFrame, df_ol: pd.DataFrame, out_dir: Path):
-    configure_style("notebook")
+    configure_style(base_pt=8.2)
     max_rew = max(float(df_mpc["reward"].max()), float(df_ol["reward"].max()))
     y_top = max(6.05, np.ceil((max_rew + 0.12) * 10) / 10.0)
     max_dof = int(max(df_mpc["total_dof"].max(), df_ol["total_dof"].max()))
 
-    fig, axes = plt.subplots(1, 5, figsize=(14.4, 3.45), sharey=True)
+    fig, axes = plt.subplots(1, 5, figsize=(12.2, 2.95), sharey=True)
     for idx_t, t_name in enumerate(TERRAIN_ORDER):
         ax = axes[idx_t]
         for ctrl_lbl, df_c in [("Closed-Loop (MPC)", df_mpc), ("Open-Loop (CMA-ES)", df_ol)]:
             sub = df_c[(df_c["terrain"] == t_name) & (df_c["reward"] >= 3.85)]
             pts = sub.groupby("total_dof")["reward"].max().reset_index().sort_values("total_dof")
             pts["cum_max"] = pts["reward"].cummax()
-            ax.plot(pts["total_dof"], pts["reward"], color=PAL_CTRL[ctrl_lbl], ls="--", alpha=0.45, lw=1.4)
-            ax.plot(pts["total_dof"], pts["cum_max"], color=PAL_CTRL[ctrl_lbl], lw=2.3, marker="o", ms=4.5, label=ctrl_lbl)
-        ax.set_title(t_name, fontweight="bold", fontsize=11.0)
-        ax.set_xlabel("Active Motors (DOF)", fontweight="bold", fontsize=9.8)
+            ax.plot(pts["total_dof"], pts["reward"], color=PAL_CTRL[ctrl_lbl], ls="--", alpha=0.45, lw=1.2)
+            ax.plot(pts["total_dof"], pts["cum_max"], color=PAL_CTRL[ctrl_lbl], lw=1.9, marker="o", ms=4.0, label=ctrl_lbl)
+        ax.set_title(t_name, fontsize=9.2, fontweight="semibold")
+        ax.set_xlabel("Active motors (DOF)", fontsize=8.2)
         if idx_t == 0:
-            ax.set_ylabel("Best Reward (Solid = Pareto)", fontweight="bold", fontsize=10.0)
+            ax.set_ylabel("Best reward (solid = Pareto)", fontsize=8.4)
         ax.set_xlim(-0.4, max_dof + 0.6)
         ax.set_xticks(range(0, max_dof + 1, 2))
         ax.set_ylim(3.92, y_top)
-        ax.tick_params(labelsize=9.2)
-    handles_p = [mpatches.Patch(color=PAL_CTRL[k], label=k) for k in PAL_CTRL]
-    fig.legend(handles=handles_p, loc="upper center", bbox_to_anchor=(0.5, 0.96), ncol=2, fontsize=10.0, frameon=True)
-    fig.suptitle("Scalability to Hardware Complexity: MPC vs. Open-Loop Pareto Fronts by Terrain", fontsize=13.0, fontweight="bold", y=1.03)
-    clean_axes(axes)
-    plt.tight_layout(rect=[0.01, 0, 1, 0.87])
-    save_pdf(fig, out_dir / "si_p1_dof_pareto_comparison.pdf", pad_inches=0.08)
+    handles_p = [Line2D([0], [0], color=PAL_CTRL[k], lw=1.9, marker="o", ms=4.0, label=k) for k in PAL_CTRL]
+    fig.legend(handles=handles_p, loc="upper center", bbox_to_anchor=(0.52, 1.03), ncol=2, fontsize=8.4, frameon=False)
+    clean_axes(axes, grid_axis="y")
+    fig.subplots_adjust(left=0.06, right=0.99, bottom=0.18, top=0.80, wspace=0.14)
+    save_pdf(fig, out_dir / "si_p1_dof_pareto_comparison.pdf", pad_inches=0.05)
 
     df_ub = df_ol.groupby(["terrain", "algo", "canonical_id"], as_index=False).agg({
         "reward": "max", "total_dof": "first", "mean_leg_length": "first",
     })
     df_uv = df_ub[df_ub["reward"] >= 3.85].copy()
-    fig, axes = plt.subplots(1, 2, figsize=(13.8, 4.7))
-    axes[0].axvspan(9.5, max_dof + 0.5, color="#f5b7b1", alpha=0.22, label="Diminishing Returns (> 9 DOF)", zorder=0)
+    fig, axes = plt.subplots(1, 2, figsize=(11.6, 3.95))
+    axes[0].axvspan(9.5, max_dof + 0.5, color=C_CLONE, alpha=0.14, label="Diminishing returns (> 9 DOF)", zorder=0)
     sns.scatterplot(ax=axes[0], data=df_uv, x="total_dof", y="reward", hue="terrain", hue_order=TERRAIN_ORDER,
-                    palette=PALETTE_TERRAIN, s=18, alpha=0.16, edgecolor=None, legend=False, zorder=2)
+                    palette=PALETTE_TERRAIN, s=16, alpha=0.15, edgecolor=None, legend=False, zorder=2)
     for t_name in TERRAIN_ORDER:
         grp_t = df_uv[df_uv["terrain"] == t_name]
         pts = grp_t.groupby("total_dof")["reward"].max().reset_index().sort_values("total_dof")
         pts["cum_max"] = pts["reward"].cummax()
         front = pts.drop_duplicates(subset=["cum_max"])
-        axes[0].plot(front["total_dof"], front["cum_max"], color=PALETTE_TERRAIN[t_name], lw=2.4, marker="o", ms=5.5, label=t_name, zorder=4)
-    axes[0].set_title("(a) Best Reward vs. Active Motors (Pareto Front)", fontweight="bold", fontsize=11.0)
-    axes[0].set_xlabel("Total Active Motors (DOF, count)", fontweight="bold", fontsize=10.2)
-    axes[0].set_ylabel("Max Reward per Unique Body (dim.)", fontweight="bold", fontsize=10.2)
+        axes[0].plot(front["total_dof"], front["cum_max"], color=PALETTE_TERRAIN[t_name], lw=2.0, marker="o", ms=4.5, label=t_name, zorder=4)
+    axes[0].set_title("(a) Best reward vs. active motors (Pareto front)", fontsize=9.2, fontweight="semibold")
+    axes[0].set_xlabel("Total active motors (DOF, count)", fontsize=8.5)
+    axes[0].set_ylabel("Max reward per unique body (dim.)", fontsize=8.5)
     axes[0].set_xlim(-0.5, max_dof + 0.8)
     axes[0].set_xticks(range(0, max_dof + 1, 2))
     axes[0].set_ylim(3.84, 5.12)
-    axes[0].tick_params(labelsize=9.4)
-    axes[0].legend(loc="lower right", fontsize=8.8, frameon=True)
+    axes[0].legend(loc="lower right", fontsize=7.8, frameon=False)
 
     sns.scatterplot(ax=axes[1], data=df_uv, x="mean_leg_length", y="reward", hue="terrain", hue_order=TERRAIN_ORDER,
-                    palette=PALETTE_TERRAIN, s=18, alpha=0.16, edgecolor=None, legend=False, zorder=2)
+                    palette=PALETTE_TERRAIN, s=16, alpha=0.15, edgecolor=None, legend=False, zorder=2)
     box_xy = {
         "NarrowTrench": (0.145, 4.92), "Gap": (0.375, 4.80), "Step": (0.435, 4.46),
         "Wall": (0.575, 5.06), "LowTunnel": (0.680, 4.74),
@@ -1026,30 +1192,27 @@ def plot_si_dof_and_complexity(df_mpc: pd.DataFrame, df_ol: pd.DataFrame, out_di
         grp_t = df_uv[df_uv["terrain"] == t_name]
         best_r = grp_t.loc[grp_t["reward"].idxmax()]
         bx, by = float(best_r["mean_leg_length"]), float(best_r["reward"])
-        axes[1].scatter([bx], [by], color=PALETTE_TERRAIN[t_name], s=180, marker="*", edgecolors="black", lw=1.1, zorder=8)
+        axes[1].scatter([bx], [by], color=PALETTE_TERRAIN[t_name], s=140, marker="*", edgecolors=C_INK, lw=0.9, zorder=8)
         tx, ty = box_xy[t_name]
         short_tn = t_name.replace("NarrowTrench", "Trench").replace("LowTunnel", "LowT.")
         axes[1].annotate(
             f"{short_tn} ({best_r['algo']}, {bx * 100:.0f} cm, R={by:.2f})",
-            xy=(bx, by), xytext=(tx, ty), ha="center", va="center", fontsize=8.4, fontweight="bold", color="#1e293b",
-            bbox=dict(boxstyle="round,pad=0.20", fc="white", ec=PALETTE_TERRAIN[t_name], lw=1.4),
-            arrowprops=dict(arrowstyle="-", color="#334155", lw=1.0), zorder=9,
+            xy=(bx, by), xytext=(tx, ty), ha="center", va="center", fontsize=7.6, color=C_INK,
+            bbox=dict(boxstyle="round,pad=0.20", fc="white", ec=PALETTE_TERRAIN[t_name], lw=1.1),
+            arrowprops=dict(arrowstyle="-", color=C_SPINE, lw=0.85), zorder=9,
         )
-    axes[1].set_title("(b) Best Reward vs. Mean Limb Length (Stars = Best)", fontweight="bold", fontsize=11.0)
-    axes[1].set_xlabel("Mean Limb Length (m)", fontweight="bold", fontsize=10.2)
-    axes[1].set_ylabel("Max Reward per Unique Body (dim.)", fontweight="bold", fontsize=10.2)
+    axes[1].set_title("(b) Best reward vs. mean limb length (stars = best)", fontsize=9.2, fontweight="semibold")
+    axes[1].set_xlabel("Mean limb length (m)", fontsize=8.5)
+    axes[1].set_ylabel("Max reward per unique body (dim.)", fontsize=8.5)
     axes[1].set_xlim(-0.04, 0.84)
     axes[1].set_ylim(3.84, 5.14)
-    axes[1].tick_params(labelsize=9.4)
-    clean_axes(axes)
-    plt.suptitle("Hardware Complexity & Limb Span Trade-Offs — Open-Loop (CMA-ES, 30 Runs)", fontsize=13.5, fontweight="bold", y=1.02)
-    plt.tight_layout()
+    clean_axes(axes, grid_axis="y")
+    fig.tight_layout()
     save_pdf(fig, out_dir / "si_p1_complexity_limb_pareto.pdf")
 
 
-# Appendix B: 2D PCA morphospace, feature loadings, and dual-Y-axis physical descriptors
 def plot_si_pca_morphospace(df_full: pd.DataFrame, champs: list[dict], label_ctrl: str, is_mpc: bool, out_path: Path):
-    configure_style("notebook")
+    configure_style(base_pt=8.2)
     desc_cols = ["n_segments", "n_leg_pairs", "dof_x", "dof_y", "dof_z", "mean_leg_length", "leg_pos_mean"]
     x_desc = StandardScaler().fit_transform(df_full[desc_cols].values)
     pca = PCA(n_components=2)
@@ -1066,24 +1229,22 @@ def plot_si_pca_morphospace(df_full: pd.DataFrame, champs: list[dict], label_ctr
     true_champs = df_p.loc[df_p.groupby("run_id")["reward"].idxmax()].copy()
     n_runs = len(true_champs)
 
-    # Sized at 15.5 x 5.45 in -> at 0.99*textwidth (6.44 in), scale = 0.415 -> ~4.4-6.0 pt rendered (vs ~2.5 pt before).
-    fig, axes = plt.subplots(1, 3, figsize=(15.5, 5.45), gridspec_kw={"wspace": 0.28})
+    fig, axes = plt.subplots(1, 3, figsize=(13.6, 4.75), gridspec_kw={"wspace": 0.28})
 
     # Panel (a): PCA scatter + 6 champion skeletons
     sns.scatterplot(ax=axes[0], data=late_150, x="PC1", y="PC2", hue="algo", hue_order=ALGO_ORDER,
-                    style="terrain", style_order=TERRAIN_ORDER, palette=PALETTE_ALGO, s=24, alpha=0.45)
-    axes[0].legend(loc="lower center", ncol=2, fontsize=7.6, frameon=True, facecolor="white",
-                   framealpha=0.95, markerscale=0.85, handletextpad=0.3, columnspacing=0.6, labelspacing=0.25)
+                    style="terrain", style_order=TERRAIN_ORDER, palette=PALETTE_ALGO, s=20, alpha=0.42)
+    axes[0].legend(loc="lower center", ncol=2, fontsize=7.0, frameon=True, facecolor="white",
+                   edgecolor="#E5E7EB", framealpha=0.95, markerscale=0.8, handletextpad=0.3, columnspacing=0.6, labelspacing=0.22)
     axes[0].set_title(
-        f"(a) Physical Morphospace (Last 150 Iters × {n_runs} Runs)\n"
-        f"PC1 ({var_exp[0]:.1f}%) + PC2 ({var_exp[1]:.1f}%) = {sum(var_exp):.1f}% Variance",
-        fontweight="bold", fontsize=10.6,
+        f"(a) Physical morphospace (last 150 iters × {n_runs} runs)\n"
+        f"PC1 ({var_exp[0]:.1f}%) + PC2 ({var_exp[1]:.1f}%) = {sum(var_exp):.1f}% variance",
+        fontsize=9.2, fontweight="semibold",
     )
-    axes[0].set_xlabel(f"PC1 (standardized, {var_exp[0]:.1f}% var.)", fontweight="bold", fontsize=10.0)
-    axes[0].set_ylabel(f"PC2 (standardized, {var_exp[1]:.1f}% var.)", fontweight="bold", fontsize=10.0)
+    axes[0].set_xlabel(f"PC1 (standardized, {var_exp[0]:.1f}% var.)", fontsize=8.4)
+    axes[0].set_ylabel(f"PC2 (standardized, {var_exp[1]:.1f}% var.)", fontsize=8.4)
     axes[0].set_xlim(-5.6, 5.6)
     axes[0].set_ylim(-4.8, 5.6)
-    axes[0].tick_params(labelsize=9.0)
 
     best_per_t = true_champs.loc[true_champs.groupby("terrain")["reward"].idxmax()].copy()
     extra_sal = true_champs[
@@ -1096,20 +1257,20 @@ def plot_si_pca_morphospace(df_full: pd.DataFrame, champs: list[dict], label_ctr
     ]
     for (_, ch_row), (bx, by, bw, bh) in zip(sub_champs.iterrows(), boxes_pos):
         cx, cy, b_col = float(ch_row["PC1"]), float(ch_row["PC2"]), PALETTE_ALGO[ch_row["algo"]]
-        axes[0].scatter([cx], [cy], color=b_col, s=115, marker="*", edgecolors="black", linewidth=1.0, zorder=11)
+        axes[0].scatter([cx], [cy], color=b_col, s=95, marker="*", edgecolors=C_INK, linewidth=0.85, zorder=11)
         box_c = axes[0].transData.inverted().transform(axes[0].transAxes.transform([bx + bw / 2, by + bh / 2]))
         axes[0].annotate("", xy=(cx, cy), xytext=(box_c[0], box_c[1]),
-                         arrowprops=dict(arrowstyle="->", color=b_col, lw=1.3, ls="--"), zorder=8)
+                         arrowprops=dict(arrowstyle="->", color=b_col, lw=1.1, ls="--"), zorder=8)
         short_t = ch_row["terrain"].replace("NarrowTrench", "Trench").replace("LowTunnel", "LowT.")
         draw_robot_2d(axes[0].inset_axes([bx, by, bw, bh]), fk_by_run[ch_row["run_id"]], b_col,
                       f"{short_t} {ch_row['algo']} ({ch_row['reward']:.2f})", size_mode="inset")
 
-    # Panel (b): Non-overlapping feature loadings (calibrated to exact leg_pos_mean=-0.5 eigenvectors)
+    # Panel (b): Non-overlapping feature loadings
     loadings = pca.components_.T
     feat_lbls = {
         "n_segments": "n_segments (Spine)",
         "n_leg_pairs": "n_leg_pairs",
-        "dof_x": "dof_x (Elbow Pitch)",
+        "dof_x": "dof_x (Elbow pitch)",
         "dof_y": "dof_y (Yaw)",
         "dof_z": "dof_z (Pitch)",
         "mean_leg_length": "mean_leg_length (m)",
@@ -1117,51 +1278,42 @@ def plot_si_pca_morphospace(df_full: pd.DataFrame, champs: list[dict], label_ctr
     }
     if is_mpc:
         label_pos = {
-            "n_segments": (-0.65, 1.98),
-            "n_leg_pairs": (1.42, 1.92),
-            "dof_x": (1.68, 1.18),
-            "leg_pos_mean": (1.76, 0.42),
-            "dof_y": (1.66, -0.36),
-            "mean_leg_length": (1.52, -1.58),
-            "dof_z": (-0.42, -1.35),
+            "n_segments": (-0.65, 1.98), "n_leg_pairs": (1.42, 1.92),
+            "dof_x": (1.68, 1.18), "leg_pos_mean": (1.76, 0.42),
+            "dof_y": (1.66, -0.36), "mean_leg_length": (1.52, -1.58), "dof_z": (-0.42, -1.35),
         }
     else:
         label_pos = {
-            "n_segments": (-0.65, 1.92),
-            "n_leg_pairs": (1.35, 1.92),
-            "dof_x": (1.68, 1.24),
-            "leg_pos_mean": (1.75, 0.48),
-            "mean_leg_length": (1.68, -0.34),
-            "dof_y": (1.50, -1.42),
-            "dof_z": (-0.30, -1.52),
+            "n_segments": (-0.65, 1.92), "n_leg_pairs": (1.35, 1.92),
+            "dof_x": (1.68, 1.24), "leg_pos_mean": (1.75, 0.48),
+            "mean_leg_length": (1.68, -0.34), "dof_y": (1.50, -1.42), "dof_z": (-0.30, -1.52),
         }
 
     for i, feat in enumerate(desc_cols):
         vx, vy = loadings[i, 0] * 2.6, loadings[i, 1] * 2.6
         axes[1].annotate("", xy=(vx, vy), xytext=(0, 0),
-                         arrowprops=dict(arrowstyle="-|>,head_width=0.30,head_length=0.48", color="#c0392b", lw=2.0), zorder=5)
+                         arrowprops=dict(arrowstyle="-|>,head_width=0.28,head_length=0.45", color=C_CLONE, lw=1.7), zorder=5)
         lx, ly = label_pos[feat]
         axes[1].annotate(
             feat_lbls[feat], xy=(vx, vy), xytext=(lx, ly),
-            ha="center", va="center", fontsize=9.8, fontweight="bold", color="#1e293b",
-            bbox=dict(boxstyle="round,pad=0.20", fc="white", ec="#cbd5e1", alpha=0.94, lw=0.75),
-            arrowprops=dict(arrowstyle="-", color="#64748b", lw=0.85, ls=":", shrinkA=4, shrinkB=4),
+            ha="center", va="center", fontsize=8.4, color=C_INK,
+            bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="#CBD5E1", alpha=0.94, lw=0.65),
+            arrowprops=dict(arrowstyle="-", color=C_GREY, lw=0.8, ls=":", shrinkA=4, shrinkB=4),
             zorder=7,
         )
     axes[1].set_xlim(-2.1, 2.85)
     axes[1].set_ylim(-2.1, 2.35)
-    axes[1].axhline(0, color="gray", ls="--", lw=0.9)
-    axes[1].axvline(0, color="gray", ls="--", lw=0.9)
-    axes[1].set_title("(b) PCA Feature Loadings (World-Frame DOF)", fontweight="bold", fontsize=10.6)
-    axes[1].set_xlabel("PC1 Loading (dimensionless)", fontweight="bold", fontsize=10.0)
-    axes[1].set_ylabel("PC2 Loading (dimensionless)", fontweight="bold", fontsize=10.0)
-    axes[1].tick_params(labelsize=9.0)
+    axes[1].axhline(0, color=C_GREY, ls="--", lw=0.8)
+    axes[1].axvline(0, color=C_GREY, ls="--", lw=0.8)
+    axes[1].set_title("(b) PCA feature loadings (world-frame DOF)", fontsize=9.2, fontweight="semibold")
+    axes[1].set_xlabel("PC1 loading (dimensionless)", fontsize=8.4)
+    axes[1].set_ylabel("PC2 loading (dimensionless)", fontsize=8.4)
 
-    # Panel (c): Dual-Y-axis physical descriptors (counts left, leg length in meters right)
+    # Panel (c): Dual-Y-axis physical descriptors
     ax3 = axes[2]
     ax3_r = ax3.twinx()
     count_cols = ["n_segments", "n_leg_pairs", "dof_z"]
-    count_labels = ["Spine\nSegs", "Limb\nPairs", "Pitch DOF\n(dof_z)", "Mean Leg\nLen. (m)"]
+    count_labels = ["Spine\nsegs", "Limb\npairs", "Pitch DOF\n(dof_z)", "Mean leg\nlen. (m)"]
     n_t = len(TERRAIN_ORDER)
     width = 0.145
     offsets = np.linspace(-width * (n_t - 1) / 2, width * (n_t - 1) / 2, n_t)
@@ -1171,32 +1323,30 @@ def plot_si_pca_morphospace(df_full: pd.DataFrame, champs: list[dict], label_ctr
             vals = late_150.loc[late_150["terrain"] == t_name, col].values
             m = float(np.mean(vals))
             ci = 1.96 * float(np.std(vals, ddof=1)) / np.sqrt(max(1, len(vals)))
-            ax3.bar(x_i + offsets[t_i], m, width=width, yerr=ci, capsize=2.0,
-                    color=PALETTE_TERRAIN[t_name], edgecolor="#1e293b", lw=0.8,
+            ax3.bar(x_i + offsets[t_i], m, width=width, yerr=ci, capsize=1.8,
+                    color=PALETTE_TERRAIN[t_name], edgecolor=C_SPINE, lw=0.6,
                     label=(t_name if x_i == 0 else None), zorder=3)
 
     for t_i, t_name in enumerate(TERRAIN_ORDER):
         vals = late_150.loc[late_150["terrain"] == t_name, "mean_leg_length"].values
         m = float(np.mean(vals))
         ci = 1.96 * float(np.std(vals, ddof=1)) / np.sqrt(max(1, len(vals)))
-        ax3_r.bar(3 + offsets[t_i], m, width=width, yerr=ci, capsize=2.0,
-                  color=PALETTE_TERRAIN[t_name], edgecolor="#1e293b", lw=0.8, hatch="//", alpha=0.92, zorder=3)
+        ax3_r.bar(3 + offsets[t_i], m, width=width, yerr=ci, capsize=1.8,
+                  color=PALETTE_TERRAIN[t_name], edgecolor=C_SPINE, lw=0.6, hatch="//", alpha=0.90, zorder=3)
 
-    ax3.axvline(2.5, color="#475569", ls="--", lw=1.4, zorder=4)
+    ax3.axvline(2.5, color=C_GREY, ls="--", lw=1.1, zorder=4)
     ax3.set_xticks([0, 1, 2, 3])
-    ax3.set_xticklabels(count_labels, fontsize=9.4, fontweight="bold")
+    ax3.set_xticklabels(count_labels, fontsize=8.0)
     ax3.set_xlim(-0.55, 3.55)
     ax3.set_ylim(0, 4.9)
     ax3_r.set_ylim(0, 0.90)
     ax3_r.grid(False)
-    ax3.set_xlabel("Physical Descriptor", fontweight="bold", fontsize=10.0)
-    ax3.set_ylabel("Counts (count, ±95% CI)", fontweight="bold", fontsize=10.0, color="#1e293b")
-    ax3_r.set_ylabel("Mean Leg Length (m, hatched)", fontweight="bold", fontsize=9.8, color="#7c2d12")
-    ax3.tick_params(axis="y", labelsize=9.0)
-    ax3_r.tick_params(axis="y", colors="#7c2d12", labelsize=9.0)
-    ax3.legend(loc="upper left", title="Terrain", fontsize=7.8, title_fontsize=8.4, frameon=True,
-               handlelength=1.2, labelspacing=0.22)
-    ax3.set_title("(c) Physical Descriptors (Last 150 Iters)", fontweight="bold", fontsize=10.6)
+    ax3.set_xlabel("Physical descriptor", fontsize=8.4)
+    ax3.set_ylabel("Counts (count, ±95% CI)", fontsize=8.4, color=C_INK)
+    ax3_r.set_ylabel("Mean leg length (m, hatched)", fontsize=8.2, color="#7A4419")
+    ax3_r.tick_params(axis="y", colors="#7A4419")
+    ax3.legend(loc="upper left", title="", fontsize=7.1, frameon=False, handlelength=1.1, labelspacing=0.20)
+    ax3.set_title("(c) Physical descriptors (last 150 iters)", fontsize=9.2, fontweight="semibold")
 
     for t_c, ic in zip(["Wall", "NarrowTrench"], [[0.32, 0.61, 0.28, 0.29], [0.68, 0.61, 0.28, 0.29]]):
         sub_tc = true_champs[true_champs["terrain"] == t_c]
@@ -1210,21 +1360,18 @@ def plot_si_pca_morphospace(df_full: pd.DataFrame, champs: list[dict], label_ctr
                 size_mode="mini",
             )
 
-    clean_axes(axes[:2])
+    clean_axes(axes[:2], grid_axis="both")
     ax3.spines["top"].set_visible(False)
     ax3_r.spines["top"].set_visible(False)
-    fig.subplots_adjust(left=0.045, right=0.955, top=0.84, bottom=0.13, wspace=0.28)
-    fig.suptitle(f"Physical Morphospace & Descriptor Comparison — {label_ctrl}", fontsize=13.5, fontweight="bold", y=0.98)
-    save_pdf(fig, out_path, pad_inches=0.05)
+    fig.subplots_adjust(left=0.05, right=0.945, top=0.84, bottom=0.14, wspace=0.28)
+    save_pdf(fig, out_path, pad_inches=0.04)
 
 
-# Appendix B: Complete 30-champion 2D atlas per controller
 def plot_si_atlas_30runs(champs: list[dict], label_ctrl: str, out_path: Path):
-    configure_style("notebook")
+    configure_style(base_pt=8.5)
     cmap = {(c["terrain"], c["algo"], c["seed_idx"]): c for c in champs}
-    # Compact 13.6 x 13.0 in canvas with tight tile gaps so rendered tile titles reach ~4.7 pt (vs ~2.3 pt before).
     fig, axes = plt.subplots(
-        len(TERRAIN_ORDER), 6, figsize=(13.6, 13.0), squeeze=False,
+        len(TERRAIN_ORDER), 6, figsize=(13.2, 12.6), squeeze=False,
         gridspec_kw={"wspace": 0.08, "hspace": 0.30},
     )
     col_specs = [("GHS", 1), ("GHS", 2), ("GHS", 3), ("MCTS", 1), ("MCTS", 2), ("MCTS", 3)]
@@ -1240,26 +1387,23 @@ def plot_si_atlas_30runs(champs: list[dict], label_ctrl: str, out_path: Path):
                 size_mode="atlas",
             )
             if c_j == 0:
-                ax_cur.set_ylabel(t_name, fontsize=13.5, fontweight="bold", labelpad=8, color="#1e293b")
+                ax_cur.set_ylabel(t_name, fontsize=12.5, fontweight="semibold", labelpad=8, color=C_INK)
             if r_i == 0:
                 ax_cur.annotate(f"{algo_l} — S{s_i}", xy=(0.5, 1.22), xycoords="axes fraction",
-                                ha="center", va="bottom", fontsize=12.5, fontweight="bold", color=PALETTE_ALGO[algo_l])
+                                ha="center", va="bottom", fontsize=11.5, fontweight="semibold", color=PALETTE_ALGO[algo_l])
 
-    fig.subplots_adjust(left=0.055, right=0.992, top=0.892, bottom=0.055)
-    # Place vertical separator cleanly between column 2 (GHS S3) and column 3 (MCTS S1).
+    fig.subplots_adjust(left=0.055, right=0.992, top=0.915, bottom=0.055)
     x_sep = 0.5 * (axes[0, 2].get_position().x1 + axes[0, 3].get_position().x0)
-    fig.add_artist(plt.Line2D([x_sep, x_sep], [0.05, 0.935], transform=fig.transFigure, color="#334155", ls="--", lw=2.0))
+    fig.add_artist(plt.Line2D([x_sep, x_sep], [0.05, 0.955], transform=fig.transFigure, color=C_SPINE, ls="--", lw=1.6))
     legend_atlas = [
-        mpatches.Patch(color="#27ae60", label="Green Frame = GHS"),
-        mpatches.Patch(color="#2980b9", label="Blue Frame = MCTS"),
-        mpatches.Patch(color="#16a34a", label="Green Joint = Yaw"),
-        mpatches.Patch(color="#ea580c", label="Orange Joint = Pitch/Roll"),
-        mpatches.Patch(color="#dc2626", label="Head Direction (▲)"),
+        mpatches.Patch(color=C_GHS, label="Teal frame = GHS"),
+        mpatches.Patch(color=C_MCTS, label="Slate frame = MCTS"),
+        mpatches.Patch(color="#2A9D8F", label="Teal joint = Yaw"),
+        mpatches.Patch(color="#D9822B", label="Amber joint = Pitch/Roll"),
+        mpatches.Patch(color="#D64933", label="Head direction (▲)"),
     ]
-    fig.legend(handles=legend_atlas, loc="lower center", ncol=5, fontsize=10.5, frameon=True,
+    fig.legend(handles=legend_atlas, loc="lower center", ncol=5, fontsize=10.0, frameon=False,
                bbox_to_anchor=(0.52, 0.008), columnspacing=1.0, handlelength=1.4)
-    fig.suptitle(f"Complete 2D Atlas of All 30 {label_ctrl} Champions (Left: GHS S1–S3  |  Right: MCTS S1–S3)",
-                 fontsize=14.8, fontweight="bold", y=0.985)
     save_pdf(fig, out_path, pad_inches=0.04)
 
 
@@ -1305,10 +1449,6 @@ def main():
     args.out_dir.mkdir(parents=True, exist_ok=True)
     generated = []
 
-    if args.only in ("all", "main"):
-        plot_p1_f3_transfer_comparison(args.out_dir)
-        generated.append("p1_f3_transfer_comparison.pdf")
-
     if args.only in ("all", "si"):
         plot_si_controller_and_seed_bias(args.out_dir)
         plot_si_transfer_full(CROSS_MPC_CSV, "Closed-Loop (MPPI-MPC)", args.out_dir / "si_p1_transfer_mpc_full.pdf")
@@ -1322,9 +1462,14 @@ def main():
     df_mpc, df_ol, champs_mpc, champs_ol = load_all_runs(args.workers)
 
     if args.only in ("all", "main"):
-        plot_p1_f2a_exploration_waste(df_mpc, args.out_dir)
-        plot_p1_f2b_morphology_shift(df_mpc, df_ol, args.out_dir)
-        generated.extend(["p1_f2a_exploration_waste.pdf", "p1_f2b_morphology_shift.pdf"])
+        plot_p1_f2a_unique_curves(df_mpc, args.out_dir)
+        plot_p1_f2b_morphology_shift(df_mpc, df_ol, champs_mpc, champs_ol, args.out_dir)
+        plot_p1_f3_rigid_conflict(champs_mpc, champs_ol, args.out_dir)
+        generated.extend([
+            "p1_f2a_exploration_waste.pdf",
+            "p1_f2b_morphology_shift.pdf",
+            "p1_f3_rigid_conflict.pdf",
+        ])
 
     if args.only in ("all", "si"):
         plot_si_openloop_convergence(df_ol, args.out_dir)
