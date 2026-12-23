@@ -41,15 +41,15 @@ from OpenGL.GL import (
 )
 
 import design_search as ds
-import openloop_eval
+import eval_gait_openloop
 import tasks
-from openloop_eval import simulate_openloop
-from run_mcts_dual_env import build_dual_robots
+from eval_gait_openloop import simulate_openloop
+from run_pilot_dual_state import build_dual_robots
 
 PILOTS_LOGS_DIR = REPO_ROOT / "results/logs/pilots"
 DEFAULT_OUT_DIR = REPO_ROOT / "videos/dual_pilots"
 DEFAULT_THREADS = min(16, os.cpu_count() or 8)
-DEFAULT_OFFSET_MAX = float(getattr(openloop_eval, "OFFSET_MAX", np.pi / 2.0))
+DEFAULT_OFFSET_MAX = float(getattr(eval_gait_openloop, "OFFSET_MAX", np.pi / 2.0))
 
 TASK_MAP = {
     "NarrowTrench": tasks.NarrowTrenchTerrainTask,
@@ -372,7 +372,7 @@ def run_cmaes_gait(
     n_threads: int,
     strict_seed: bool = False,
 ):
-    openloop_eval.OFFSET_MAX = float(offset_max)
+    eval_gait_openloop.OFFSET_MAX = float(offset_max)
 
     def _call(seed_val: int):
         if _SIM_ACCEPTS_OFFSET:
@@ -733,9 +733,9 @@ def main():
         if skipped:
             print(f"Already recorded: {skipped}")
         print("\nExamples:")
-        print("  python3 scripts/recording/record_dual_all_versions.py all --fast")
-        print("  python3 scripts/recording/record_dual_all_versions.py V3 --fast")
-        print("  python3 scripts/recording/record_dual_all_versions.py all --no-freeze --fast")
+        print("  python3 scripts/recording/record_pilot_dual_state.py all --fast")
+        print("  python3 scripts/recording/record_pilot_dual_state.py V3 --fast")
+        print("  python3 scripts/recording/record_pilot_dual_state.py all --no-freeze --fast")
         return
 
     if not hasattr(rd.MPPIOptimizer, "last_sim_returns"):

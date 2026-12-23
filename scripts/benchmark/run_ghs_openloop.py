@@ -27,7 +27,7 @@ for p in (
         sys.path.insert(0, str(p))
 
 import design_search
-from openloop_eval import simulate_openloop
+from eval_gait_openloop import simulate_openloop
 
 design_search.simulate = simulate_openloop
 print("Open-loop sep-CMA-ES controller attached for GHS.")

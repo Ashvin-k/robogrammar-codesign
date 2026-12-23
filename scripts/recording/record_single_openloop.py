@@ -34,7 +34,7 @@ from OpenGL.GL import (
 
 import design_search as ds
 import tasks
-from openloop_eval import simulate_openloop
+from eval_gait_openloop import simulate_openloop
 
 DEFAULT_GRAMMAR = REPO_ROOT / "data/designs/grammar_apr30.dot"
 DEFAULT_OUT_FILE = REPO_ROOT / "videos/champion_flat.mp4"

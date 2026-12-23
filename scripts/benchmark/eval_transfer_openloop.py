@@ -30,7 +30,7 @@ try:
 except ImportError:
     from design_search.design_search import build_normalized_robot, make_graph
 
-from openloop_eval import simulate_openloop
+from eval_gait_openloop import simulate_openloop
 
 GRAMMAR_FILE = REPO_ROOT / "data/designs/grammar_apr30.dot"
 LOGS_DIR = REPO_ROOT / "results/logs/openloop"

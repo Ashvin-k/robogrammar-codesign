@@ -701,128 +701,119 @@ def plot_p1_f3_rigid_conflict(champs_mpc: list[dict], champs_ol: list[dict], out
             op_pass = float(sub[sub["Test_Terrain"].isin(OPEN_TERRAINS)]["passed"].mean())
             tr_pass = float(sub[sub["Test_Terrain"] == "NarrowTrench"]["passed"].mean())
             rows.append({"group": g, "open_pass": op_pass, "trench_pass": tr_pass})
-        return pd.DataFrame(rows)
+        piv_all = df.pivot_table(index="Origin_Group", columns="Test_Terrain", values="passed", aggfunc="mean")
+        return pd.DataFrame(rows), piv_all
 
-    sum_mpc = _summarize(CROSS_MPC_CSV)
-    sum_ol = _summarize(CROSS_OL_CSV)
+    sum_mpc, piv_mpc = _summarize(CROSS_MPC_CSV)
+    sum_ol, piv_ol = _summarize(CROSS_OL_CSV)
 
-    fig = plt.figure(figsize=(TEXTWIDTH_IN, 2.62))
-    gs = gridspec.GridSpec(1, 2, figure=fig, width_ratios=[1.22, 1.0],
-                           left=0.075, right=0.985, bottom=0.16, top=0.83, wspace=0.32)
+    fig = plt.figure(figsize=(TEXTWIDTH_IN, 2.58))
+    # Dedicated far-left strip keeps 2D silhouettes completely outside Panel (a)'s scatter points.
+    gs = gridspec.GridSpec(
+        1, 3, figure=fig, width_ratios=[0.28, 1.12, 1.28],
+        left=0.015, right=0.992, bottom=0.165, top=0.815, wspace=0.30,
+    )
 
-    # --- Panel (a): 2D Rigid-Body Trade-Off Plane (Open Terrains vs. NarrowTrench) ---
-    ax_a = fig.add_subplot(gs[0, 0])
+    # --- Far-left strip: Representative Open-Loop 2D silhouettes (outside plot points) ---
+    gs_sil = gs[0, 0].subgridspec(2, 1, hspace=0.22)
+    ol_tr_ch = next(c for c in champs_ol if c["terrain"] == "NarrowTrench" and c["algo"] == "MCTS" and c["seed_idx"] == 2)
+    ol_wall_ch = next(c for c in champs_ol if c["terrain"] == "Wall" and c["algo"] == "GHS" and c["seed_idx"] == 1)
+    ax_s1 = fig.add_subplot(gs_sil[0, 0])
+    draw_robot_2d(ax_s1, ol_tr_ch["fk_links"], border_color=C_OL, title_text="Compact\n(Trench)", size_mode="thumb")
+    ax_s2 = fig.add_subplot(gs_sil[1, 0])
+    draw_robot_2d(ax_s2, ol_wall_ch["fk_links"], border_color=C_OL, title_text="Wide\n(Wall)", size_mode="thumb")
 
-    # Highlight the empty Open-Loop upper-right trade-off region
-    ax_a.add_patch(Rectangle((52, 32), 54, 73, facecolor="#F5F3F9", edgecolor="none", alpha=0.55, zorder=0))
+    # --- Panel (a): 2D Rigid-Body Trade-Off Plane (10 groups, zero clutter) ---
+    ax_a = fig.add_subplot(gs[0, 1])
+
+    # Highlight the empty Open-Loop upper-right conflict region
+    ax_a.add_patch(Rectangle((52, 46), 54, 60, facecolor="#F5F3F9", edgecolor="none", alpha=0.60, zorder=0))
 
     # Pareto envelopes
     mx, my = _nondominated_xy(sum_mpc["open_pass"], sum_mpc["trench_pass"])
     ox, oy = _nondominated_xy(sum_ol["open_pass"], sum_ol["trench_pass"])
-    ax_a.plot(mx, my, color=C_MPC, lw=1.45, ls="-", alpha=0.85, zorder=2)
-    ax_a.plot(ox, oy, color=C_OL, lw=1.45, ls="-", alpha=0.85, zorder=2)
+    ax_a.plot(mx, my, color=C_MPC, lw=1.45, ls="-", alpha=0.90, zorder=2)
+    ax_a.plot(ox, oy, color=C_OL, lw=1.45, ls="-", alpha=0.90, zorder=2)
 
-    ax_a.scatter(sum_mpc["open_pass"], sum_mpc["trench_pass"], color=C_MPC, marker="o", s=28,
-                 edgecolors="white", lw=0.45, label="Closed-Loop (MPPI-MPC)", zorder=4)
-    ax_a.scatter(sum_ol["open_pass"], sum_ol["trench_pass"], color=C_OL, marker="s", s=28,
-                 edgecolors="white", lw=0.45, label="Open-Loop (CMA-ES)", zorder=4)
+    ax_a.scatter(sum_mpc["open_pass"], sum_mpc["trench_pass"], color=C_MPC, marker="o", s=26,
+                 edgecolors="white", lw=0.45, zorder=4)
+    ax_a.scatter(sum_ol["open_pass"], sum_ol["trench_pass"], color=C_OL, marker="s", s=26,
+                 edgecolors="white", lw=0.45, zorder=4)
 
-    # Highlight key specialists with direct non-overlapping annotations
+    # Strictly 3 crisp landmark annotations with zero overlaps
     mpc_tr = sum_mpc[sum_mpc["group"] == "NarrowTrench (MCTS)"].iloc[0]
-    ax_a.scatter([mpc_tr["open_pass"]], [mpc_tr["trench_pass"]], color=C_MPC, marker="*", s=78,
+    ax_a.scatter([mpc_tr["open_pass"]], [mpc_tr["trench_pass"]], color=C_MPC, marker="*", s=76,
                  edgecolors=C_INK, lw=0.55, zorder=6)
-    ax_a.annotate("MPC generalist\nTrench (MCTS)", xy=(mpc_tr["open_pass"], mpc_tr["trench_pass"]),
-                  xytext=(48, 92), ha="center", va="center", fontsize=6.8, color=C_MPC, fontweight="semibold",
-                  arrowprops=dict(arrowstyle="->", color=C_MPC, lw=0.85))
-
-    ol_wall = sum_ol[sum_ol["group"] == "Wall (GHS)"].iloc[0]
-    ax_a.annotate("Wall (GHS)\nwide 2-limb", xy=(ol_wall["open_pass"], ol_wall["trench_pass"]),
-                  xytext=(55, 22), ha="center", va="center", fontsize=6.8, color=C_OL, fontweight="semibold",
-                  arrowprops=dict(arrowstyle="->", color=C_OL, lw=0.8))
+    ax_a.annotate("MPC generalist:\nTrench MCTS", xy=(mpc_tr["open_pass"], mpc_tr["trench_pass"]),
+                  xytext=(34, 91), ha="center", va="center", fontsize=6.7, color=C_MPC, fontweight="semibold",
+                  arrowprops=dict(arrowstyle="->", color=C_MPC, lw=0.85, shrinkB=4))
 
     ol_tr = sum_ol[sum_ol["group"] == "NarrowTrench (MCTS)"].iloc[0]
-    ax_a.annotate("Trench (OL)\ncompact", xy=(ol_tr["open_pass"], ol_tr["trench_pass"]),
-                  xytext=(41, 61), ha="center", va="bottom", fontsize=6.8, color=C_OL, fontweight="semibold",
-                  arrowprops=dict(arrowstyle="->", color=C_OL, lw=0.8))
+    ax_a.annotate("OL compact:\nTrench", xy=(ol_tr["open_pass"], ol_tr["trench_pass"]),
+                  xytext=(24, 57), ha="center", va="center", fontsize=6.7, color=C_OL, fontweight="semibold",
+                  arrowprops=dict(arrowstyle="->", color=C_OL, lw=0.85, shrinkB=4))
 
-    ax_a.text(60, 50, "Empty under\nOpen-Loop", ha="center", va="center",
-              fontsize=6.8, color="#7A5230", style="italic")
-    ax_a.annotate("", xy=(85, 79), xytext=(69, 60),
-                  arrowprops=dict(arrowstyle="->", color=C_MPC, lw=1.0, ls="--"))
-    ax_a.text(74, 72, "MPC\nmasks", ha="right", va="center", fontsize=6.6, color=C_MPC)
+    ol_wall = sum_ol[sum_ol["group"] == "Wall (GHS)"].iloc[0]
+    ax_a.annotate("OL wide:\nWall GHS", xy=(ol_wall["open_pass"], ol_wall["trench_pass"]),
+                  xytext=(24, 17), ha="center", va="center", fontsize=6.7, color=C_OL, fontweight="semibold",
+                  arrowprops=dict(arrowstyle="->", color=C_OL, lw=0.85, shrinkB=4))
 
-    ax_a.text(61, -7.5, "7 non-native OL groups: 0%", ha="center", va="top", fontsize=6.6, color="#7A5230")
+    ax_a.text(72, 65, "Empty under\nOpen-Loop", ha="center", va="center",
+              fontsize=6.6, color="#7A5230", style="italic")
 
-    # Embed 2 crisp 2D FK silhouettes in the completely empty x < 35 left band
-    ol_tr_ch = next(c for c in champs_ol if c["terrain"] == "NarrowTrench" and c["algo"] == "MCTS" and c["seed_idx"] == 2)
-    ol_wall_ch = next(c for c in champs_ol if c["terrain"] == "Wall" and c["algo"] == "GHS" and c["seed_idx"] == 1)
-    ax_i1 = ax_a.inset_axes([0.03, 0.56, 0.23, 0.36])
-    draw_robot_2d(ax_i1, ol_tr_ch["fk_links"], border_color=C_OL, title_text="Compact", size_mode="thumb")
-    ax_i2 = ax_a.inset_axes([0.03, 0.08, 0.23, 0.36])
-    draw_robot_2d(ax_i2, ol_wall_ch["fk_links"], border_color=C_OL, title_text="Wide", size_mode="thumb")
-
-    ax_a.set_xlim(0, 108)
-    ax_a.set_ylim(-14, 108)
-    ax_a.set_xticks([0, 25, 50, 75, 100])
+    ax_a.set_xlim(4, 106)
+    ax_a.set_ylim(-6, 108)
+    ax_a.set_xticks([25, 50, 75, 100])
     ax_a.set_yticks([0, 25, 50, 75, 100])
-    ax_a.set_title("(a) Rigid-body conflict plane (10 groups)", fontsize=8.0, fontweight="semibold", pad=5)
-    ax_a.set_xlabel("Open-terrain pass rate (% > 4.35)", fontsize=7.6)
-    ax_a.set_ylabel("NarrowTrench pass rate (% > 4.35)", fontsize=7.6)
+    ax_a.set_title("(a) Rigid-body conflict plane (10 groups)", fontsize=7.9, fontweight="semibold", pad=5)
+    ax_a.set_xlabel("Open-terrain pass rate (4 terrains, % > 4.35)", fontsize=7.2)
+    ax_a.set_ylabel("NarrowTrench pass rate (% > 4.35)", fontsize=7.3)
     clean_axes(ax_a, grid_axis="both")
 
-    # --- Panel (b): Stacked horizontal pass-rate breakdown (MPPI-MPC vs Open-Loop) ---
-    gs_b = gs[0, 1].subgridspec(2, 1, hspace=0.28)
-    cats = ["Trench (MCTS)", "Trench (GHS)", "Wall (GHS)", "Other 7 groups"]
+    # --- Panel (b): Non-redundant per-terrain pass-rate profile (6 terrains x 3 key groups) ---
+    ax_b = fig.add_subplot(gs[0, 2])
+    terr_keys = ["LowTunnel", "Wall", "Step", "Gap", "NarrowTrench", "Flat"]
+    terr_lbls = ["LowT.", "Wall", "Step", "Gap", "Trench", "Flat"]
+    x = np.arange(len(terr_keys))
+    bw = 0.255
 
-    def _cat_vals(df_s: pd.DataFrame):
-        special = ["NarrowTrench (MCTS)", "NarrowTrench (GHS)", "Wall (GHS)"]
-        out_op, out_tr = [], []
-        for g in special:
-            r = df_s[df_s["group"] == g].iloc[0]
-            out_op.append(r["open_pass"])
-            out_tr.append(r["trench_pass"])
-        other = df_s[~df_s["group"].isin(special)]
-        out_op.append(float(other["open_pass"].mean()))
-        out_tr.append(float(other["trench_pass"].mean()))
-        return out_op, out_tr
+    v_mpc_tr = [float(piv_mpc.loc["NarrowTrench (MCTS)", t]) for t in terr_keys]
+    v_ol_wall = [float(piv_ol.loc["Wall (GHS)", t]) for t in terr_keys]
+    v_ol_tr = [float(piv_ol.loc["NarrowTrench (MCTS)", t]) for t in terr_keys]
 
-    b_axes = []
-    for row_i, (df_s, ctrl_title, col_main, col_light) in enumerate([
-        (sum_mpc, "(b) Pass rate: MPPI-MPC", C_MPC, "#B2A8CE"),
-        (sum_ol, "Open-Loop (CMA-ES)", C_OL, "#F2C696"),
-    ]):
-        ax_b = fig.add_subplot(gs_b[row_i, 0])
-        b_axes.append(ax_b)
-        v_op, v_tr = _cat_vals(df_s)
-        y = np.arange(len(cats))[::-1]
-        h = 0.39
-        b1 = ax_b.barh(y + h / 2, v_op, height=h * 0.92, color=col_main, edgecolor=C_SPINE, lw=0.45)
-        b2 = ax_b.barh(y - h / 2, v_tr, height=h * 0.92, color=col_light, edgecolor=col_main, lw=0.65, hatch="///")
-        for rect, val in zip(b1, v_op):
-            ax_b.text(val + 2.0, rect.get_y() + rect.get_height() / 2 + 0.03, f"{val:.0f}%",
-                      ha="left", va="center", fontsize=6.4, color=C_INK)
-        for rect, val in zip(b2, v_tr):
-            ax_b.text(val + 2.0, rect.get_y() + rect.get_height() / 2 - 0.03, f"{val:.0f}%",
-                      ha="left", va="center", fontsize=6.4, color=C_INK)
-        ax_b.set_yticks(y)
-        ax_b.set_yticklabels(cats, fontsize=7.0)
-        ax_b.set_xlim(0, 118)
-        ax_b.set_xticks([0, 25, 50, 75, 100])
-        ax_b.set_title(ctrl_title, fontsize=7.8, fontweight="semibold", pad=3)
-        if row_i == 0:
-            ax_b.set_xticklabels([])
-        else:
-            ax_b.set_xlabel("Pass rate (% runs > 4.35)", fontsize=7.6)
-    clean_axes(b_axes, grid_axis="x")
+    b1 = ax_b.bar(x - bw, v_mpc_tr, width=bw * 0.92, color=C_MPC, edgecolor=C_SPINE, lw=0.45, zorder=3)
+    b2 = ax_b.bar(x, v_ol_wall, width=bw * 0.92, color=C_OL, edgecolor=C_SPINE, lw=0.45, zorder=3)
+    b3 = ax_b.bar(x + bw, v_ol_tr, width=bw * 0.92, color="#F4CFA0", edgecolor="#B8651B", lw=0.65, hatch="///", zorder=3)
+
+    # Direct numeric labels (readable 6.8-7.0 pt; stagger gently only when bars are close)
+    for bars_grp, vals in ((b1, v_mpc_tr), (b2, v_ol_wall), (b3, v_ol_tr)):
+        for rect, val in zip(bars_grp, vals):
+            ax_b.text(
+                rect.get_x() + rect.get_width() / 2,
+                val + 2.2,
+                f"{val:.0f}",
+                ha="center", va="bottom", fontsize=6.6, color=C_INK,
+            )
+
+    # Subtle shaded callout highlighting NarrowTrench crossover
+    ax_b.axvspan(3.55, 4.45, color="#FDF2E9", alpha=0.75, zorder=0)
+    ax_b.set_xticks(x)
+    ax_b.set_xticklabels(terr_lbls, fontsize=7.2)
+    ax_b.set_ylim(0, 114)
+    ax_b.set_yticks([0, 25, 50, 75, 100])
+    ax_b.set_title("(b) Per-terrain pass rate (3 key groups)", fontsize=7.9, fontweight="semibold", pad=5)
+    ax_b.set_xlabel("Evaluation terrain (8 unseen seeds × 3 champions)", fontsize=7.2)
+    ax_b.set_ylabel("Pass rate (% > 4.35)", fontsize=7.3)
+    clean_axes(ax_b, grid_axis="y")
 
     leg_handles = [
-        Line2D([0], [0], color=C_MPC, lw=1.45, marker="o", ms=4.2, label="MPPI-MPC"),
-        Line2D([0], [0], color=C_OL, lw=1.45, marker="s", ms=4.2, label="Open-Loop (CMA-ES)"),
-        mpatches.Patch(facecolor="#666666", edgecolor=C_SPINE, lw=0.5, label="Open terrains (solid)"),
-        mpatches.Patch(facecolor="#D9D9D9", edgecolor=C_SPINE, lw=0.6, hatch="///", label="NarrowTrench (hatched)"),
+        Line2D([0], [0], color=C_MPC, lw=1.45, marker="o", ms=4.0, label="MPC: Trench MCTS"),
+        Line2D([0], [0], color=C_OL, lw=1.45, marker="s", ms=4.0, label="OL: Wall GHS"),
+        mpatches.Patch(facecolor="#F4CFA0", edgecolor="#B8651B", lw=0.65, hatch="///", label="OL: Trench MCTS"),
+        Line2D([0], [0], color=C_SPINE, lw=1.45, ls="-", label="Pareto envelope"),
     ]
-    fig.legend(handles=leg_handles, loc="upper center", bbox_to_anchor=(0.52, 0.99), ncol=4,
-               fontsize=7.0, frameon=False, handlelength=1.4, columnspacing=0.9)
+    fig.legend(handles=leg_handles, loc="upper center", bbox_to_anchor=(0.53, 0.99), ncol=4,
+               fontsize=7.0, frameon=False, handlelength=1.4, columnspacing=0.95)
     save_pdf(fig, out_dir / "p1_f3_rigid_conflict.pdf", pad_inches=0.03)
 
 
@@ -831,12 +822,12 @@ def plot_p1_f3_rigid_conflict(champs_mpc: list[dict], champs_ol: list[dict], out
 # ======================================================================
 def plot_si_openloop_convergence(df_ol: pd.DataFrame, out_dir: Path):
     configure_style(base_pt=8.5)
-    fig, axes = plt.subplots(2, 3, figsize=(11.5, 5.2), sharey=True)
+    fig, axes = plt.subplots(2, 3, figsize=(11.5, 5.25), sharey=True)
     for idx_t, t_name in enumerate(TERRAIN_ORDER):
         ax = axes[idx_t // 3, idx_t % 3]
         sub_t = df_ol[df_ol["terrain"] == t_name]
         sns.lineplot(ax=ax, data=sub_t, x="iteration", y="best_so_far", hue="algo", hue_order=ALGO_ORDER,
-                     palette=PALETTE_ALGO, lw=1.8, errorbar="sd")
+                     palette=PALETTE_ALGO, lw=1.8, errorbar="sd", legend=False)
         sns.lineplot(ax=ax, data=sub_t, x="iteration", y="rolling_reward", hue="algo", hue_order=ALGO_ORDER,
                      palette=PALETTE_ALGO, lw=1.2, ls="--", alpha=0.75, errorbar=None, legend=False)
         ax.axvline(FAIR_BUDGET, color=C_GREY, ls=":", lw=1.1)
@@ -845,7 +836,6 @@ def plot_si_openloop_convergence(df_ol: pd.DataFrame, out_dir: Path):
         ax.set_xlabel("Search iteration (count)", fontsize=8.5)
         ax.set_ylabel("Reward (dimensionless)", fontsize=8.5)
         ax.set_ylim(3.75, 5.10)
-        ax.legend(loc="lower right", fontsize=8.0, frameon=False)
 
     ax_g = axes[1, 2]
     df_fair = df_ol[df_ol["iteration"] <= FAIR_BUDGET]
@@ -854,16 +844,26 @@ def plot_si_openloop_convergence(df_ol: pd.DataFrame, out_dir: Path):
     ax_g.set_xlim(0, FAIR_BUDGET)
     ax_g.set_title("All terrains overview (0–2,000 iters)", fontsize=9.2, fontweight="semibold")
     ax_g.set_xlabel("Search iteration (GHS + MCTS mean)", fontsize=8.5)
-    ax_g.legend(loc="lower right", fontsize=7.8, frameon=False)
+    ax_g.legend(loc="lower right", fontsize=7.6, frameon=True, facecolor="white", edgecolor="#E5E7EB", framealpha=0.95)
+
+    shared_h = [
+        Line2D([0], [0], color=PALETTE_ALGO["GHS"], lw=1.9, label="GHS (best ± SD)"),
+        Line2D([0], [0], color=PALETTE_ALGO["MCTS"], lw=1.9, label="MCTS (best ± SD)"),
+        Line2D([0], [0], color=C_SPINE, lw=1.3, ls="--", label="Rolling mean"),
+        Line2D([0], [0], color=C_GREY, lw=1.1, ls=":", label="2,000-eval cutoff"),
+        Line2D([0], [0], color=C_CLONE, lw=1.1, ls=":", label="Static baseline (4.00)"),
+    ]
+    fig.legend(handles=shared_h, loc="upper center", bbox_to_anchor=(0.51, 0.995), ncol=5,
+               fontsize=8.2, frameon=False, handlelength=1.5, columnspacing=1.1)
 
     clean_axes(axes, grid_axis="y")
-    fig.tight_layout()
-    save_pdf(fig, out_dir / "si_p1_openloop_convergence.pdf")
+    fig.subplots_adjust(left=0.06, right=0.99, bottom=0.10, top=0.87, wspace=0.12, hspace=0.34)
+    save_pdf(fig, out_dir / "si_p1_openloop_convergence.pdf", pad_inches=0.05)
 
 
 def plot_si_clone_farming_archetypes(df_ol: pd.DataFrame, out_dir: Path):
     configure_style(base_pt=8.5)
-    fig, axes = plt.subplots(1, 3, figsize=(12.2, 3.75))
+    fig, axes = plt.subplots(1, 3, figsize=(12.2, 3.90))
     df_fair = df_ol[df_ol["iteration"] < FAIR_BUDGET]
     clone_stats = []
     for (terrain, algo, seed), grp in df_fair.groupby(["terrain", "algo", "seed"]):
@@ -871,16 +871,16 @@ def plot_si_clone_farming_archetypes(df_ol: pd.DataFrame, out_dir: Path):
         clone_stats.append({"terrain": terrain, "algo": algo, "top_clone_pct": 100.0 * top_cnt / len(grp)})
     sns.barplot(ax=axes[0], data=pd.DataFrame(clone_stats), x="terrain", y="top_clone_pct", order=TERRAIN_ORDER,
                 hue="algo", hue_order=ALGO_ORDER, palette=PALETTE_ALGO, capsize=0.08, edgecolor=C_SPINE, lw=0.6)
-    axes[0].set_title(f"(a) Top-1 clone farming (first {FAIR_BUDGET:,} evals)", fontsize=9.2, fontweight="semibold")
+    axes[0].set_title(f"(a) Top-1 clone farming (first {FAIR_BUDGET:,} evals)", fontsize=9.2, fontweight="semibold", pad=26)
     axes[0].set_xlabel("Terrain", fontsize=8.5)
     axes[0].set_ylabel("Share on #1 body (%)", fontsize=8.5)
     axes[0].set_xticks(range(len(TERRAIN_ORDER)))
     axes[0].set_xticklabels(["LowT.", "Wall", "Step", "Gap", "Trench"], fontsize=8.0)
-    axes[0].legend(title="", loc="upper right", fontsize=8.0, frameon=False)
+    axes[0].legend(title="", loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2, fontsize=8.0, frameon=False)
 
     plot_half_split_violin(axes[1], df_ol, "iter_bin", "derivation_steps", "algo", BIN_ORDER, PALETTE_ALGO)
     axes[1].axhline(20, color=C_CLONE, ls=":", lw=1.5)
-    axes[1].set_title("(b) Derivation depth (500-step tranches)", fontsize=9.2, fontweight="semibold")
+    axes[1].set_title("(b) Derivation depth (500-step tranches)", fontsize=9.2, fontweight="semibold", pad=26)
     axes[1].set_xlabel("Iteration tranches (steps)", fontsize=8.5)
     axes[1].set_ylabel("Rule sequence length (max = 20)", fontsize=8.5)
     axes[1].set_ylim(4, 21.5)
@@ -890,9 +890,10 @@ def plot_si_clone_farming_archetypes(df_ol: pd.DataFrame, out_dir: Path):
     legend_v = [
         mpatches.Patch(color=PALETTE_ALGO["GHS"], label="GHS (left)"),
         mpatches.Patch(color=PALETTE_ALGO["MCTS"], label="MCTS (right)"),
-        Line2D([0], [0], color=C_CLONE, ls=":", lw=1.5, label="Max depth (20)"),
+        Line2D([0], [0], color=C_CLONE, ls=":", lw=1.5, label="Max (20)"),
     ]
-    axes[1].legend(handles=legend_v, loc="lower right", fontsize=7.6, frameon=False)
+    axes[1].legend(handles=legend_v, loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=3,
+                   fontsize=7.4, frameon=False, handlelength=1.2, columnspacing=0.65)
 
     late_500 = pd.concat([g.sort_values("iteration").tail(500) for _, g in df_ol.groupby("run_id")], ignore_index=True)
     ct = pd.crosstab(late_500["group"], late_500["archetype"], normalize="index") * 100.0
@@ -902,18 +903,18 @@ def plot_si_clone_farming_archetypes(df_ol: pd.DataFrame, out_dir: Path):
             ct[col] = 0.0
     ct = ct.reindex([g for g in GROUP_ORDER if g in ct.index])[arch_order]
     ct.plot(kind="bar", stacked=True, ax=axes[2], color=[C_GREY, C_OL, C_MCTS, C_GHS], edgecolor=C_SPINE, lw=0.5, width=0.68)
-    axes[2].set_title("(c) Converged archetype share (last 500 iters)", fontsize=9.2, fontweight="semibold", pad=28)
+    axes[2].set_title("(c) Converged archetype share (last 500 iters)", fontsize=9.2, fontweight="semibold", pad=26)
     axes[2].set_xlabel("Terrain & algorithm", fontsize=8.5)
     axes[2].set_ylabel("Share of evaluations (%)", fontsize=8.5)
     short_g = [g.replace("NarrowTrench", "Trench").replace("LowTunnel", "LowT.") for g in ct.index]
     axes[2].set_xticks(range(len(short_g)))
     axes[2].set_xticklabels(short_g, rotation=32, ha="right", fontsize=7.6)
     axes[2].set_ylim(0, 102)
-    axes[2].legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2, fontsize=7.2, frameon=False, columnspacing=0.7)
+    axes[2].legend(loc="lower center", bbox_to_anchor=(0.5, 1.00), ncol=2, fontsize=7.1, frameon=False, columnspacing=0.65)
 
     clean_axes(axes, grid_axis="y")
-    fig.tight_layout()
-    save_pdf(fig, out_dir / "si_p1_clone_farming_archetypes.pdf")
+    fig.subplots_adjust(left=0.055, right=0.99, bottom=0.22, top=0.81, wspace=0.24)
+    save_pdf(fig, out_dir / "si_p1_clone_farming_archetypes.pdf", pad_inches=0.06)
 
 
 def plot_si_openloop_exploration_waste(df_ol: pd.DataFrame, out_dir: Path):
@@ -923,9 +924,9 @@ def plot_si_openloop_exploration_waste(df_ol: pd.DataFrame, out_dir: Path):
     cat_order = ["Unique Morphology (1st Eval)", "Repeated Clone (Eval >= 2)"]
     ct = ct.reindex(GROUP_ORDER)[cat_order]
 
-    fig, axes = plt.subplots(1, 3, figsize=(12.6, 3.85))
+    fig, axes = plt.subplots(1, 3, figsize=(12.6, 3.95))
     ct.plot(kind="bar", stacked=True, ax=axes[0], color=[C_GHS, C_CLONE], edgecolor=C_SPINE, lw=0.5, width=0.68)
-    axes[0].set_title(f"(a) Budget allocation (first {FAIR_BUDGET:,} evals)", fontsize=9.2, fontweight="semibold", pad=22)
+    axes[0].set_title(f"(a) Budget allocation (first {FAIR_BUDGET:,} evals)", fontsize=9.2, fontweight="semibold", pad=24)
     axes[0].set_xlabel("Terrain & algorithm", fontsize=8.5)
     axes[0].set_ylabel("Share of evaluations (%)", fontsize=8.5)
     short_g = [g.replace("NarrowTrench", "Trench").replace("LowTunnel", "LowT.") for g in ct.index]
@@ -945,7 +946,7 @@ def plot_si_openloop_exploration_waste(df_ol: pd.DataFrame, out_dir: Path):
     )
     max_it = int(df_ol["iteration"].max())
     axes[1].plot([0, max_it], [0, max_it], color=C_GREY, ls=":", lw=1.1)
-    axes[1].set_title("(b) Cumulative unique plans (mean ± SD)", fontsize=9.2, fontweight="semibold")
+    axes[1].set_title("(b) Cumulative unique plans (mean ± SD)", fontsize=9.2, fontweight="semibold", pad=24)
     axes[1].set_xlabel("Search iteration (count)", fontsize=8.5)
     axes[1].set_ylabel("Unique body plans (count)", fontsize=8.5)
     axes[1].set_ylim(0, max(df_ol["cumulative_unique"]) * 1.15)
@@ -979,16 +980,16 @@ def plot_si_openloop_exploration_waste(df_ol: pd.DataFrame, out_dir: Path):
                         zorder=12, label=("8-seed mean" if x_i == 0 else None))
     axes[2].axhline(4.00, color=C_CLONE, ls="--", lw=1.2, label="Static baseline (4.00)")
     axes[2].set_ylim(3.90, max(5.05, float(df_nat["Test_Reward"].max()) + 0.18))
-    axes[2].set_title("(c) Eval-seed variance & mean (native)", fontsize=9.2, fontweight="semibold")
+    axes[2].set_title("(c) Eval-seed variance & mean (native)", fontsize=9.2, fontweight="semibold", pad=24)
     axes[2].set_xlabel("Champion group (3 × 8 unseen seeds)", fontsize=8.5)
     axes[2].set_ylabel("Eval reward (dimensionless)", fontsize=8.5)
     axes[2].set_xticks(range(len(g_short)))
     axes[2].set_xticklabels(g_short, rotation=34, ha="right", fontsize=7.4)
-    axes[2].legend(loc="lower right", fontsize=7.4, frameon=False)
+    axes[2].legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2, fontsize=7.4, frameon=False)
 
     clean_axes(axes, grid_axis="y")
-    fig.tight_layout()
-    save_pdf(fig, out_dir / "si_p1_openloop_exploration_waste.pdf")
+    fig.subplots_adjust(left=0.055, right=0.99, bottom=0.22, top=0.81, wspace=0.24)
+    save_pdf(fig, out_dir / "si_p1_openloop_exploration_waste.pdf", pad_inches=0.06)
 
 
 def plot_si_controller_and_seed_bias(out_dir: Path):
@@ -1128,8 +1129,8 @@ def plot_si_transfer_full(cross_csv: Path, label_ctrl: str, out_path: Path):
     axes[1].set_xticklabels(short_cols, fontsize=8.2, rotation=0)
     axes[1].set_yticklabels(short_rows, fontsize=8.0, rotation=0)
 
-    fig.subplots_adjust(left=0.09, right=0.96, top=0.89, bottom=0.11, wspace=0.34)
-    save_pdf(fig, out_path)
+    fig.subplots_adjust(left=0.09, right=0.96, top=0.89, bottom=0.13, wspace=0.34)
+    save_pdf(fig, out_path, pad_inches=0.06)
 
 
 def plot_si_dof_and_complexity(df_mpc: pd.DataFrame, df_ol: pd.DataFrame, out_dir: Path):
@@ -1180,7 +1181,7 @@ def plot_si_dof_and_complexity(df_mpc: pd.DataFrame, df_ol: pd.DataFrame, out_di
     axes[0].set_xlim(-0.5, max_dof + 0.8)
     axes[0].set_xticks(range(0, max_dof + 1, 2))
     axes[0].set_ylim(3.84, 5.12)
-    axes[0].legend(loc="lower right", fontsize=7.8, frameon=False)
+    axes[0].legend(loc="upper left", fontsize=7.8, frameon=True, facecolor="white", edgecolor="#E5E7EB", framealpha=0.95)
 
     sns.scatterplot(ax=axes[1], data=df_uv, x="mean_leg_length", y="reward", hue="terrain", hue_order=TERRAIN_ORDER,
                     palette=PALETTE_TERRAIN, s=16, alpha=0.15, edgecolor=None, legend=False, zorder=2)
@@ -1231,11 +1232,31 @@ def plot_si_pca_morphospace(df_full: pd.DataFrame, champs: list[dict], label_ctr
 
     fig, axes = plt.subplots(1, 3, figsize=(13.6, 4.75), gridspec_kw={"wspace": 0.28})
 
-    # Panel (a): PCA scatter + 6 champion skeletons
+    # Panel (a): PCA scatter + 6 champion skeletons (explicit Algorithm / Terrain markers)
+    terr_markers = {"LowTunnel": "o", "Wall": "s", "Step": "X", "Gap": "P", "NarrowTrench": "D"}
     sns.scatterplot(ax=axes[0], data=late_150, x="PC1", y="PC2", hue="algo", hue_order=ALGO_ORDER,
-                    style="terrain", style_order=TERRAIN_ORDER, palette=PALETTE_ALGO, s=20, alpha=0.42)
-    axes[0].legend(loc="lower center", ncol=2, fontsize=7.0, frameon=True, facecolor="white",
-                   edgecolor="#E5E7EB", framealpha=0.95, markerscale=0.8, handletextpad=0.3, columnspacing=0.6, labelspacing=0.22)
+                    style="terrain", style_order=TERRAIN_ORDER, markers=terr_markers,
+                    palette=PALETTE_ALGO, s=20, alpha=0.42, legend=False)
+    pca_leg_handles = [
+        Line2D([0], [0], color="none", label="Algorithm"),
+        Line2D([0], [0], marker="o", color="none", mfc=PALETTE_ALGO["GHS"], mec=C_SPINE, mew=0.4, ms=4.8, label="GHS"),
+        Line2D([0], [0], marker="o", color="none", mfc=PALETTE_ALGO["MCTS"], mec=C_SPINE, mew=0.4, ms=4.8, label="MCTS"),
+        Line2D([0], [0], color="none", label=""),
+        Line2D([0], [0], color="none", label="Terrain"),
+        Line2D([0], [0], marker=terr_markers["LowTunnel"], color="none", mfc="#4B5563", mec=C_SPINE, mew=0.4, ms=4.4, label="LowT."),
+        Line2D([0], [0], marker=terr_markers["Wall"], color="none", mfc="#4B5563", mec=C_SPINE, mew=0.4, ms=4.4, label="Wall"),
+        Line2D([0], [0], marker=terr_markers["Step"], color="none", mfc="#4B5563", mec=C_SPINE, mew=0.4, ms=4.6, label="Step"),
+        Line2D([0], [0], marker=terr_markers["Gap"], color="none", mfc="#4B5563", mec=C_SPINE, mew=0.4, ms=4.6, label="Gap"),
+        Line2D([0], [0], marker=terr_markers["NarrowTrench"], color="none", mfc="#4B5563", mec=C_SPINE, mew=0.4, ms=4.2, label="Trench"),
+    ]
+    leg_pca = axes[0].legend(
+        handles=pca_leg_handles, loc="lower center", ncol=2, fontsize=6.9, frameon=True,
+        facecolor="white", edgecolor="#D1D5DB", framealpha=0.96,
+        handletextpad=0.35, columnspacing=0.75, labelspacing=0.22,
+    )
+    for txt in leg_pca.get_texts():
+        if txt.get_text() in ("Algorithm", "Terrain"):
+            txt.set_fontweight("semibold")
     axes[0].set_title(
         f"(a) Physical morphospace (last 150 iters × {n_runs} runs)\n"
         f"PC1 ({var_exp[0]:.1f}%) + PC2 ({var_exp[1]:.1f}%) = {sum(var_exp):.1f}% variance",

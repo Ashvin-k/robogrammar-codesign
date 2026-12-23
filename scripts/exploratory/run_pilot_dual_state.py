@@ -38,7 +38,7 @@ import design_search as ds
 import env as rd_env
 import mcts
 import tasks
-from openloop_eval import simulate_openloop
+from eval_gait_openloop import simulate_openloop
 
 # Two-state joint edge label format: dual_{yaw|pitch}_{angA}_to_{angB}
 # Example: dual_yaw_0_to_90, dual_yaw_neg90_to_0, dual_pitch_0_to_60

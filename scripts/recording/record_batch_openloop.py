@@ -40,7 +40,7 @@ from OpenGL.GL import (
 
 import design_search as ds
 import tasks
-from openloop_eval import simulate_openloop
+from eval_gait_openloop import simulate_openloop
 
 GRAMMAR_FILE = REPO_ROOT / "data/designs/grammar_apr30.dot"
 LOGS_DIR = REPO_ROOT / "results/logs/openloop"
@@ -371,9 +371,9 @@ def main():
             )
             print(f"  {status}  {c['id']:22s} | {c['anatomy']:17s} | train={c['train_max']:.2f}{ev_info}")
         print("\nExamples:")
-        print("  python3 scripts/recording/record_openloop_champion.py all --fast")
-        print("  python3 scripts/recording/record_openloop_champion.py Wall")
-        print("  python3 scripts/recording/record_openloop_champion.py best --terrain NarrowTrench")
+        print("  python3 scripts/recording/record_batch_openloop.py all --fast")
+        print("  python3 scripts/recording/record_batch_openloop.py Wall")
+        print("  python3 scripts/recording/record_batch_openloop.py best --terrain NarrowTrench")
         return
 
     if not hasattr(rd.MPPIOptimizer, "last_sim_returns"):
