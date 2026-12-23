@@ -13,6 +13,7 @@ Part 1 experiments extending [allanzhao/RoboGrammar](https://github.com/allanzha
 - `scripts/benchmark/`: open-loop sep-CMA-ES evaluator (`openloop_eval.py`), open-loop search launchers (`run_ghs_openloop.py`, `run_mcts_openloop.py`), and 8-seed cross-terrain transfer evaluators (`cross_terrain_transfer.py`, `eval_cross_terrain_openloop.py`).
 - `scripts/make_paper_figures.py`: unified vector figure generator reading `results/logs/` and `results/summaries/` and writing PDFs into `results/figures/`.
 - `scripts/exploratory/`: discrete two-state 90-degree joint pilot (`run_mcts_dual_env.py`, `run_mcts_v3.py`), retained as the intermediate RoboGrammar prototype whose fixed-angle limits and offset exploitation motivated the continuous passive-joint pipeline in Part 2.
+- `scripts/recording/`: interactive GLFW OpenGL MP4 recorders for single champions (`record_champion.py`), the 30 open-loop benchmark champions (`record_openloop_champion.py`), and the V1--V3 discrete two-state pilot robots (`record_dual_all_versions.py`). Outputs are written to `videos/` (both `videos/` and `*.mp4` are excluded from Git via `.gitignore`).
 - `results/logs/mpc/` and `results/logs/openloop/`: all 60 benchmark run logs (15 GHS `designs.csv` + 15 MCTS CSVs per controller).
 - `results/logs/pilots/`: validation/paper runs, 40-segment runs, and discrete two-state pilot logs (heavy `.pt` checkpoints excluded via `.gitignore`).
 - `results/summaries/`: raw 8-seed cross-terrain transfer CSV matrices (`results_cross_terrain_transfer.csv` and `results_cross_terrain_transfer_openloop.csv`).
@@ -39,4 +40,11 @@ Regenerate all Part 1 report figures (vector PDFs) directly from archived logs a
 python3 scripts/make_paper_figures.py
 # Optional: also mirror directly into the LaTeX report figures folder
 python3 scripts/make_paper_figures.py --report-dir ../report/figures
+```
+
+Record MP4 videos of open-loop champions or discrete pilot robots (requires an OpenGL display; outputs go to `videos/`, excluded from Git):
+```bash
+python3 scripts/recording/record_openloop_champion.py list
+python3 scripts/recording/record_openloop_champion.py best --fast
+python3 scripts/recording/record_dual_all_versions.py list
 ```

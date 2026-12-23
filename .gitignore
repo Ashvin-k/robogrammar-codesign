@@ -31,7 +31,7 @@ trained_models/
 # Root terminal logs, videos, and discarded runs
 /*.log
 logs_*_bad/
-*.mp4
+videos/
 *.avi
 
 # OS files
