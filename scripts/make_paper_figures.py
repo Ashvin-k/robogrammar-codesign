@@ -707,11 +707,11 @@ def plot_p1_f3_rigid_conflict(champs_mpc: list[dict], champs_ol: list[dict], out
     sum_mpc, piv_mpc = _summarize(CROSS_MPC_CSV)
     sum_ol, piv_ol = _summarize(CROSS_OL_CSV)
 
-    fig = plt.figure(figsize=(TEXTWIDTH_IN, 2.58))
+    fig = plt.figure(figsize=(TEXTWIDTH_IN, 2.66))
     # Dedicated far-left strip keeps 2D silhouettes completely outside Panel (a)'s scatter points.
     gs = gridspec.GridSpec(
         1, 3, figure=fig, width_ratios=[0.28, 1.12, 1.28],
-        left=0.015, right=0.992, bottom=0.165, top=0.815, wspace=0.30,
+        left=0.015, right=0.992, bottom=0.155, top=0.745, wspace=0.30,
     )
 
     # --- Far-left strip: Representative Open-Loop 2D silhouettes (outside plot points) ---
@@ -765,9 +765,17 @@ def plot_p1_f3_rigid_conflict(champs_mpc: list[dict], champs_ol: list[dict], out
     ax_a.set_ylim(-6, 108)
     ax_a.set_xticks([25, 50, 75, 100])
     ax_a.set_yticks([0, 25, 50, 75, 100])
-    ax_a.set_title("(a) Rigid-body conflict plane (10 groups)", fontsize=7.9, fontweight="semibold", pad=5)
+    ax_a.set_title("(a) Rigid-body conflict plane (10 groups)", fontsize=7.9, fontweight="semibold", pad=26)
     ax_a.set_xlabel("Open-terrain pass rate (4 terrains, % > 4.35)", fontsize=7.2)
     ax_a.set_ylabel("NarrowTrench pass rate (% > 4.35)", fontsize=7.3)
+    leg_a = [
+        Line2D([0], [0], marker="o", color="none", mfc=C_MPC, mec="white", mew=0.45, ms=4.8, label="MPC (10 groups)"),
+        Line2D([0], [0], marker="s", color="none", mfc=C_OL, mec="white", mew=0.45, ms=4.6, label="Open-Loop (10 groups)"),
+        Line2D([0], [0], color=C_SPINE, lw=1.45, ls="-", label="Pareto envelope"),
+        Line2D([0], [0], marker="*", color="none", mfc=C_MPC, mec=C_INK, mew=0.5, ms=6.8, label="MPC generalist"),
+    ]
+    ax_a.legend(handles=leg_a, loc="lower center", bbox_to_anchor=(0.48, 1.00), ncol=2,
+                fontsize=6.6, frameon=False, handlelength=1.25, handletextpad=0.35, columnspacing=0.85, labelspacing=0.22)
     clean_axes(ax_a, grid_axis="both")
 
     # --- Panel (b): Non-redundant per-terrain pass-rate profile (6 terrains x 3 key groups) ---
@@ -801,19 +809,18 @@ def plot_p1_f3_rigid_conflict(champs_mpc: list[dict], champs_ol: list[dict], out
     ax_b.set_xticklabels(terr_lbls, fontsize=7.2)
     ax_b.set_ylim(0, 114)
     ax_b.set_yticks([0, 25, 50, 75, 100])
-    ax_b.set_title("(b) Per-terrain pass rate (3 key groups)", fontsize=7.9, fontweight="semibold", pad=5)
+    ax_b.set_title("(b) Per-terrain pass rate (3 key groups)", fontsize=7.9, fontweight="semibold", pad=26)
     ax_b.set_xlabel("Evaluation terrain (8 unseen seeds × 3 champions)", fontsize=7.2)
     ax_b.set_ylabel("Pass rate (% > 4.35)", fontsize=7.3)
+    leg_b = [
+        mpatches.Patch(facecolor=C_MPC, edgecolor=C_SPINE, lw=0.45, label="MPC: Trench MCTS"),
+        mpatches.Patch(facecolor=C_OL, edgecolor=C_SPINE, lw=0.45, label="OL: Wall GHS"),
+        mpatches.Patch(facecolor="#F4CFA0", edgecolor="#B8651B", lw=0.65, hatch="///", label="OL: Trench MCTS"),
+    ]
+    ax_b.legend(handles=leg_b, loc="lower center", bbox_to_anchor=(0.50, 1.00), ncol=2,
+                fontsize=6.6, frameon=False, handlelength=1.25, handletextpad=0.35, columnspacing=0.85, labelspacing=0.22)
     clean_axes(ax_b, grid_axis="y")
 
-    leg_handles = [
-        Line2D([0], [0], color=C_MPC, lw=1.45, marker="o", ms=4.0, label="MPC: Trench MCTS"),
-        Line2D([0], [0], color=C_OL, lw=1.45, marker="s", ms=4.0, label="OL: Wall GHS"),
-        mpatches.Patch(facecolor="#F4CFA0", edgecolor="#B8651B", lw=0.65, hatch="///", label="OL: Trench MCTS"),
-        Line2D([0], [0], color=C_SPINE, lw=1.45, ls="-", label="Pareto envelope"),
-    ]
-    fig.legend(handles=leg_handles, loc="upper center", bbox_to_anchor=(0.53, 0.99), ncol=4,
-               fontsize=7.0, frameon=False, handlelength=1.4, columnspacing=0.95)
     save_pdf(fig, out_dir / "p1_f3_rigid_conflict.pdf", pad_inches=0.03)
 
 
@@ -1151,7 +1158,7 @@ def plot_si_dof_and_complexity(df_mpc: pd.DataFrame, df_ol: pd.DataFrame, out_di
         ax.set_title(t_name, fontsize=9.2, fontweight="semibold")
         ax.set_xlabel("Active motors (DOF)", fontsize=8.2)
         if idx_t == 0:
-            ax.set_ylabel("Best reward (solid = Pareto)", fontsize=8.4)
+            ax.set_ylabel("Best reward (dim.; solid = Pareto)", fontsize=8.4)
         ax.set_xlim(-0.4, max_dof + 0.6)
         ax.set_xticks(range(0, max_dof + 1, 2))
         ax.set_ylim(3.92, y_top)
@@ -1237,10 +1244,13 @@ def plot_si_pca_morphospace(df_full: pd.DataFrame, champs: list[dict], label_ctr
     sns.scatterplot(ax=axes[0], data=late_150, x="PC1", y="PC2", hue="algo", hue_order=ALGO_ORDER,
                     style="terrain", style_order=TERRAIN_ORDER, markers=terr_markers,
                     palette=PALETTE_ALGO, s=20, alpha=0.42, legend=False)
+    # Column-first ncol=2 layout (6 rows/col) places "Algorithm" atop col 1 and "Terrain" atop col 2.
     pca_leg_handles = [
         Line2D([0], [0], color="none", label="Algorithm"),
         Line2D([0], [0], marker="o", color="none", mfc=PALETTE_ALGO["GHS"], mec=C_SPINE, mew=0.4, ms=4.8, label="GHS"),
         Line2D([0], [0], marker="o", color="none", mfc=PALETTE_ALGO["MCTS"], mec=C_SPINE, mew=0.4, ms=4.8, label="MCTS"),
+        Line2D([0], [0], color="none", label=""),
+        Line2D([0], [0], color="none", label=""),
         Line2D([0], [0], color="none", label=""),
         Line2D([0], [0], color="none", label="Terrain"),
         Line2D([0], [0], marker=terr_markers["LowTunnel"], color="none", mfc="#4B5563", mec=C_SPINE, mew=0.4, ms=4.4, label="LowT."),
@@ -1250,9 +1260,9 @@ def plot_si_pca_morphospace(df_full: pd.DataFrame, champs: list[dict], label_ctr
         Line2D([0], [0], marker=terr_markers["NarrowTrench"], color="none", mfc="#4B5563", mec=C_SPINE, mew=0.4, ms=4.2, label="Trench"),
     ]
     leg_pca = axes[0].legend(
-        handles=pca_leg_handles, loc="lower center", ncol=2, fontsize=6.9, frameon=True,
+        handles=pca_leg_handles, loc="lower center", ncol=2, fontsize=6.8, frameon=True,
         facecolor="white", edgecolor="#D1D5DB", framealpha=0.96,
-        handletextpad=0.35, columnspacing=0.75, labelspacing=0.22,
+        handletextpad=0.35, columnspacing=0.80, labelspacing=0.18,
     )
     for txt in leg_pca.get_texts():
         if txt.get_text() in ("Algorithm", "Terrain"):
