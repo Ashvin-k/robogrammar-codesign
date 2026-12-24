@@ -11,7 +11,7 @@ Part 1 experiments extending [allanzhao/RoboGrammar](https://github.com/allanzha
 ## Repository Layout
 - `core/`, `data/`, `examples/`, `extern/`, `media/`: RoboGrammar engine, custom terrain classes in `examples/design_search/tasks.py`, and grammar `.dot` files in `data/designs/`.
 - `scripts/benchmark/`: open-loop sep-CMA-ES evaluator (`eval_gait_openloop.py`), open-loop search launchers (`run_ghs_openloop.py`, `run_mcts_openloop.py`), and 8-seed cross-terrain transfer evaluators (`eval_transfer_mpc.py`, `eval_transfer_openloop.py`).
-- `scripts/make_paper_figures.py`: unified vector figure generator reading `results/logs/` and `results/summaries/` and writing PDFs into `results/figures/`.
+- `scripts/make_paper_figures.py` and `scripts/paper_style.py`: unified vector figure generator and shared Sans-Serif style module reading `results/logs/` and `results/summaries/` and writing PDFs into `results/figures/`.
 - `scripts/exploratory/`: discrete two-state 90-degree joint pilot (`run_pilot_dual_state.py`, `run_pilot_dual_state_v3.py`), retained as the intermediate RoboGrammar prototype whose fixed-angle limits and offset exploitation motivated the continuous passive-joint pipeline in Part 2.
 - `scripts/recording/`: interactive GLFW OpenGL MP4 recorders for single champions (`record_single_openloop.py`), the 30 open-loop benchmark champions (`record_batch_openloop.py`), and the V1--V3 discrete two-state pilot robots (`record_pilot_dual_state.py`). Outputs are written to `videos/` (both `videos/` and `*.mp4` are excluded from Git via `.gitignore`).
 - `results/logs/mpc/` and `results/logs/openloop/`: all 60 benchmark run logs (15 GHS `designs.csv` + 15 MCTS CSVs per controller).
