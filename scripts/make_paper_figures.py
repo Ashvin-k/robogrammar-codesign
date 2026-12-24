@@ -161,35 +161,25 @@ def quat_to_rotmat(q):
 
 
 def compute_3d_kinematics(robot):
-    n = len(robot.links)
-    p_start = [np.zeros(3) for _ in range(n)]
-    p_end = [np.zeros(3) for _ in range(n)]
-    r_world = [np.eye(3) for _ in range(n)]
-    is_spine_arr = [False] * n
-    mirror_state = [False] * n
+    n_links = len(robot.links)
+    p_start = np.zeros((n_links, 3))
+    p_end = np.zeros((n_links, 3))
+    r_world = [np.eye(3) for _ in range(n_links)]
+    mirror_state = [False] * n_links
     m_reflect = np.diag([1.0, 1.0, -1.0])
+    is_spine_arr = [abs(float(l.radius) - 0.045) < 1e-3 for l in robot.links]
     fk_links = []
 
     for i, link in enumerate(robot.links):
         p_idx = int(link.parent)
-        if p_idx < 0:
-            is_spine_arr[i] = True
-        else:
-            is_spine_arr[i] = is_spine_arr[p_idx] and (abs(float(link.radius) - 0.045) < 1e-3)
         r_loc = quat_to_rotmat(link.joint_rot)
-        if p_idx >= 0:
+        link_mirror_flag = bool(getattr(link, "mirror", False))
+        if p_idx < 0:
+            p_start[i], r_world[i], mirror_state[i] = np.zeros(3), r_loc, link_mirror_flag
+        else:
             if mirror_state[p_idx]:
                 r_loc = m_reflect @ r_loc @ m_reflect
-            is_mirrored = mirror_state[p_idx]
-            if not is_spine_arr[i] and is_spine_arr[p_idx]:
-                same_parent_legs = [
-                    k for k in range(n)
-                    if int(robot.links[k].parent) == p_idx and abs(float(robot.links[k].radius) - 0.045) >= 1e-3
-                ]
-                if len(same_parent_legs) >= 2 and i == same_parent_legs[1]:
-                    r_loc = m_reflect @ r_loc @ m_reflect
-                    is_mirrored = True
-            mirror_state[i] = is_mirrored
+            mirror_state[i] = mirror_state[p_idx] ^ link_mirror_flag
             parent_dir = r_world[p_idx] @ np.array([1.0, 0.0, 0.0])
             j_pos = float(link.joint_pos)
             if not is_spine_arr[i] and is_spine_arr[p_idx]:
@@ -482,8 +472,10 @@ def draw_robot_2d(ax, fk_links, border_color=C_SPINE, title_text=None, size_mode
                 x0_s, y0_s, x1_s, y1_s = x0, y0, x1, y1
             draw_capsule(x0_s, y0_s, x1_s, y1_s, lw_torso, "#5F6B7A", 5.5)
             if it["idx"] == 0:
-                ax.scatter([x0], [y0 + 0.048], marker="^", color=C_INK,
-                           s=joint_sz * 1.0, edgecolors="white", lw=0.45, zorder=11)
+                hy = y0 + 0.056
+                all_y.append(hy + 0.035)
+                ax.scatter([x0], [hy], marker="^", color=C_INK,
+                           s=joint_sz * 2.15, edgecolors=C_INK, lw=0.4, zorder=11)
 
     for it in fk_links:
         if it["idx"] == 0 or it["joint_type"] == "FIXED":
@@ -759,8 +751,9 @@ def plot_p1_f3_rigid_conflict(champs_mpc: list[dict], champs_ol: list[dict], out
 
     ol_wall = sum_ol[sum_ol["group"] == "Wall (GHS)"].iloc[0]
     ax_a.annotate("OL wide:\nWall GHS", xy=(ol_wall["open_gain"], ol_wall["trench_gain"]),
-                  xytext=(0.91, 0.14), ha="center", va="center", fontsize=6.6, color=C_OL, fontweight="semibold",
-                  arrowprops=dict(arrowstyle="->", color=C_OL, lw=0.85, shrinkB=4))
+                  xytext=(0.88, 0.12), ha="center", va="center", fontsize=6.6, color=C_OL, fontweight="semibold",
+                  arrowprops=dict(arrowstyle="->", color=C_OL, lw=0.85, shrinkB=4,
+                                  connectionstyle="arc3,rad=-0.34"))
 
     ax_a.text(0.68, 0.76, "Empty under\nOpen-Loop", ha="center", va="center",
               fontsize=6.5, color="#7A5230", style="italic")
@@ -806,15 +799,17 @@ def plot_p1_f3_rigid_conflict(champs_mpc: list[dict], champs_ol: list[dict], out
             ty = val + err + 0.045
             if t_idx == 2:  # Step: cleanly separate 0.24 / 0.18 / 0.18
                 if b_idx == 0:
-                    tx -= 0.08
+                    tx -= 0.12
+                elif b_idx == 1:
+                    ty += 0.02
                 elif b_idx == 2:
-                    tx += 0.10
+                    tx += 0.14
             elif t_idx == 4:  # Trench: cleanly separate 0.25 / 0.34
                 if b_idx == 1:
                     tx -= 0.02
                 elif b_idx == 2:
                     tx += 0.03
-            ax_b.text(tx, ty, f"{val:.2f}", ha="center", va="bottom", fontsize=5.5, color=C_INK)
+            ax_b.text(tx, ty, f"{val:.2f}", ha="center", va="bottom", fontsize=5.4, color=C_INK)
 
     ax_b.axvspan(3.55, 4.45, color="#FDF2E9", alpha=0.75, zorder=0)
     ax_b.axhline(0.0, color=C_SPINE, lw=0.7)
@@ -918,20 +913,28 @@ def plot_si_clone_farming_archetypes(df_ol: pd.DataFrame, out_dir: Path):
     late_500 = pd.concat([g.sort_values("iteration").tail(500) for _, g in df_ol.groupby("run_id")], ignore_index=True)
     ct = pd.crosstab(late_500["group"], late_500["archetype"], normalize="index") * 100.0
     arch_order = ["0-Limb Snake", "2-Limb Biped", "2-Limb + Tail", "4-Limb Salamander"]
+    arch_legend_map = {
+        "0-Limb Snake": "0-Limb Snake",
+        "2-Limb Biped": "2-Limb Biped (1 seg.)",
+        "2-Limb + Tail": "2-Limb + Tail (2+ segs)",
+        "4-Limb Salamander": "4-Limb Salamander (2+ pairs)",
+    }
     for col in arch_order:
         if col not in ct.columns:
             ct[col] = 0.0
     ct = ct.reindex([g for g in GROUP_ORDER if g in ct.index])[arch_order]
+    ct_disp = ct.rename(columns=arch_legend_map)
     arch_colors = [PALETTE_ARCHETYPE[a] for a in arch_order]
-    ct.plot(kind="bar", stacked=True, ax=axes[2], color=arch_colors, edgecolor=C_SPINE, lw=0.5, width=0.68)
-    axes[2].set_title("(c) Converged archetype share (last 500 iters)", fontsize=9.2, fontweight="semibold", pad=26)
+    ct_disp.plot(kind="bar", stacked=True, ax=axes[2], color=arch_colors, edgecolor=C_SPINE, lw=0.5, width=0.68)
+    axes[2].set_title("(c) Converged archetype share (last 500 iters)", fontsize=9.2, fontweight="semibold", pad=28)
     axes[2].set_xlabel("Terrain & algorithm", fontsize=8.5)
     axes[2].set_ylabel("Share of evaluations (%)", fontsize=8.5)
     short_g = [g.replace("NarrowTrench", "Trench").replace("LowTunnel", "LowT.") for g in ct.index]
     axes[2].set_xticks(range(len(short_g)))
     axes[2].set_xticklabels(short_g, rotation=32, ha="right", fontsize=7.6)
     axes[2].set_ylim(0, 102)
-    axes[2].legend(loc="lower center", bbox_to_anchor=(0.5, 1.00), ncol=2, fontsize=7.2, frameon=False, columnspacing=0.7)
+    axes[2].legend(loc="lower center", bbox_to_anchor=(0.48, 1.00), ncol=2, fontsize=6.7, frameon=False,
+                   columnspacing=0.55, handlelength=1.1, handletextpad=0.35)
 
     style_axes(axes, grid_axis="y")
     fig.subplots_adjust(left=0.055, right=0.99, bottom=0.22, top=0.81, wspace=0.24)
@@ -1258,14 +1261,18 @@ def plot_si_transfer_matrices(out_dir: Path):
 # NEW APPENDIX B FIGURE: 30 Individual Champions — Native vs. Non-Native Gain ΔR (6.50 in)
 # ======================================================================
 def plot_si_champions_native_vs_nonnative(out_dir: Path):
-    """Scatter of all 30 champions/controller: Native vs. Non-native obstacle mean gain ΔR."""
+    """Scatter of all 30 champions/controller: color = archetype, marker = search algorithm."""
     use_paper_style(base_pt=7.5)
-    fig, axes = plt.subplots(1, 2, figsize=(TEXTWIDTH_IN, 2.72))
+    fig, axes = plt.subplots(1, 2, figsize=(TEXTWIDTH_IN, 2.82))
 
-    arch_styles = {
-        "4-Limb Salamander": (PALETTE_ARCHETYPE["4-Limb Salamander"], "o", 30),
-        "2-Limb + Tail": (PALETTE_ARCHETYPE["2-Limb + Tail"], "^", 30),
-        "2-Limb Biped": (PALETTE_ARCHETYPE["2-Limb Biped"], "s", 26),
+    arch_colors = {
+        "4-Limb Salamander": PALETTE_ARCHETYPE["4-Limb Salamander"],
+        "2-Limb + Tail": PALETTE_ARCHETYPE["2-Limb + Tail"],
+        "2-Limb Biped": PALETTE_ARCHETYPE["2-Limb Biped"],
+    }
+    algo_markers = {
+        "GHS": ("o", 32),
+        "MCTS": ("D", 25),
     }
 
     # Explicit collision-free text positions in data (ΔR) coordinates
@@ -1295,9 +1302,10 @@ def plot_si_champions_native_vs_nonnative(out_dir: Path):
         for cid, grp in df.groupby("Champion_ID"):
             orig = grp["Origin_Terrain"].iloc[0]
             anat = grp["Anatomy"].iloc[0]
+            algo = grp["Algo"].iloc[0]
             nat_g = float(grp[grp["Test_Terrain"] == orig]["Test_Reward"].mean()) - STATIC_BASELINE
             non_g = float(grp[(grp["Test_Terrain"].isin(TERRAIN_ORDER)) & (grp["Test_Terrain"] != orig)]["Test_Reward"].mean()) - STATIC_BASELINE
-            rows.append({"id": cid, "anatomy": anat, "native_g": nat_g, "non_native_g": non_g})
+            rows.append({"id": cid, "anatomy": anat, "algo": algo, "native_g": nat_g, "non_native_g": non_g})
         cdf = pd.DataFrame(rows)
 
         lo = -0.08 if tag == "MPC" else -0.04
@@ -1307,17 +1315,18 @@ def plot_si_champions_native_vs_nonnative(out_dir: Path):
         ax.axvline(0.0, color=C_GREY, ls=":", lw=0.85, zorder=1)
         ax.text(hi - 0.03, hi - 0.04, "Y = X", ha="right", va="top", fontsize=6.6, color=C_GREY, style="italic")
 
-        for anat, (col, mk, sz) in arch_styles.items():
-            sub = cdf[cdf["anatomy"] == anat]
-            if not sub.empty:
-                ax.scatter(sub["native_g"], sub["non_native_g"], color=col, marker=mk, s=sz,
-                           edgecolors="white", lw=0.45, zorder=4)
+        for anat, col in arch_colors.items():
+            for algo, (mk, sz) in algo_markers.items():
+                sub = cdf[(cdf["anatomy"] == anat) & (cdf["algo"] == algo)]
+                if not sub.empty:
+                    ax.scatter(sub["native_g"], sub["non_native_g"], color=col, marker=mk, s=sz,
+                               edgecolors="white", lw=0.45, zorder=4)
 
         for cid, lbl, (tx, ty) in annots[tag]:
             sub = cdf[cdf["id"] == cid]
             if not sub.empty:
                 r0 = sub.iloc[0]
-                col_a = arch_styles.get(r0["anatomy"], (C_INK, "o", 28))[0]
+                col_a = arch_colors.get(r0["anatomy"], C_INK)
                 ax.annotate(
                     lbl, xy=(r0["native_g"], r0["non_native_g"]), xytext=(tx, ty),
                     textcoords="data", ha="center", va="center",
@@ -1334,15 +1343,17 @@ def plot_si_champions_native_vs_nonnative(out_dir: Path):
         ax.yaxis.set_major_locator(plt.MaxNLocator(5))
 
     leg_h = [
-        Line2D([0], [0], marker=mk, color="none", mfc=col, mec="white", mew=0.45, ms=5.2, label=anat)
-        for anat, (col, mk, _) in arch_styles.items()
+        mpatches.Patch(facecolor=col, edgecolor=C_SPINE, lw=0.45, label=anat)
+        for anat, col in arch_colors.items()
     ] + [
-        Line2D([0], [0], color=C_GREY, ls="--", lw=1.0, label="Y = X (equal transfer)"),
+        Line2D([0], [0], marker="o", color="none", mfc="#4B5563", mec="white", mew=0.45, ms=5.4, label="GHS"),
+        Line2D([0], [0], marker="D", color="none", mfc="#4B5563", mec="white", mew=0.45, ms=4.8, label="MCTS"),
+        Line2D([0], [0], color=C_GREY, ls="--", lw=1.0, label="Y = X"),
     ]
-    fig.legend(handles=leg_h, loc="upper center", bbox_to_anchor=(0.52, 1.01), ncol=4,
-               fontsize=6.9, frameon=False, columnspacing=0.9)
+    fig.legend(handles=leg_h, loc="upper center", bbox_to_anchor=(0.52, 1.01), ncol=6,
+               fontsize=6.6, frameon=False, columnspacing=0.75, handlelength=1.2, handletextpad=0.35)
     style_axes(axes, grid_axis="both")
-    fig.subplots_adjust(left=0.095, right=0.99, bottom=0.17, top=0.835, wspace=0.22)
+    fig.subplots_adjust(left=0.095, right=0.99, bottom=0.165, top=0.83, wspace=0.22)
     save_pdf(fig, out_dir / "si_p1_champions_native_vs_nonnative.pdf", pad_inches=0.04)
 
 
@@ -1404,14 +1415,14 @@ def plot_si_pca_morphospace(df_full: pd.DataFrame, champs: list[dict], label_ctr
     true_champs = df_p.loc[df_p.groupby("run_id")["reward"].idxmax()].copy()
     n_runs = len(true_champs)
 
-    fig = plt.figure(figsize=(TEXTWIDTH_IN, 3.22))
+    fig = plt.figure(figsize=(TEXTWIDTH_IN, 3.14))
     gs = gridspec.GridSpec(
-        2, 1, figure=fig, height_ratios=[2.08, 0.80],
-        left=0.070, right=0.925, bottom=0.025, top=0.885, hspace=0.40,
+        2, 1, figure=fig, height_ratios=[2.04, 0.78],
+        left=0.070, right=0.925, bottom=0.02, top=0.82, hspace=0.38,
     )
     gs_top = gs[0].subgridspec(1, 3, width_ratios=[1.15, 0.98, 1.02], wspace=0.36)
 
-    # --- Panel (a): Smooth KDE density contours (GHS vs. MCTS) + clear terrain centroids ---
+    # --- Panel (a): Clean 2-level KDE contours (50% core + 85% outer boundary) + subtle centroids ---
     ax_a = fig.add_subplot(gs_top[0, 0])
     rng = np.random.RandomState(42)
     kde_df = late_150.copy()
@@ -1420,13 +1431,14 @@ def plot_si_pca_morphospace(df_full: pd.DataFrame, champs: list[dict], label_ctr
 
     for algo, col in [("GHS", C_GHS), ("MCTS", C_MCTS)]:
         sub_a = kde_df[kde_df["algo"] == algo]
+        # Filled 50% density core + crisp 85% outer contour (only 2 clean levels per algorithm)
         sns.kdeplot(
             ax=ax_a, data=sub_a, x="PC1_j", y="PC2_j",
-            levels=4, thresh=0.18, fill=True, color=col, alpha=0.18, zorder=2,
+            levels=[0.50, 1.0], fill=True, color=col, alpha=0.22, zorder=2,
         )
         sns.kdeplot(
             ax=ax_a, data=sub_a, x="PC1_j", y="PC2_j",
-            levels=4, thresh=0.18, fill=False, color=col, linewidths=1.0, alpha=0.85, zorder=3,
+            levels=[0.15], fill=False, color=col, linewidths=1.35, alpha=0.92, zorder=3,
         )
 
     terr_markers = {"LowTunnel": "o", "Wall": "s", "Step": "X", "Gap": "P", "NarrowTrench": "D"}
@@ -1434,38 +1446,30 @@ def plot_si_pca_morphospace(df_full: pd.DataFrame, champs: list[dict], label_ctr
         sub_t = late_150[late_150["terrain"] == t_name]
         cx, cy = float(sub_t["PC1"].mean()), float(sub_t["PC2"].mean())
         ax_a.scatter([cx], [cy], color=PALETTE_TERRAIN[t_name], marker=terr_markers[t_name],
-                     s=46, edgecolors=C_INK, lw=0.75, zorder=6)
+                     s=25, edgecolors=C_INK, lw=0.55, alpha=0.95, zorder=6)
 
-    ax_a.set_xlim(-3.8, 4.0)
-    ax_a.set_ylim(-3.8, 3.85)
+    ax_a.set_xlim(-3.8, 3.8)
+    ax_a.set_ylim(-3.2, 3.6)
     ax_a.set_title(
         f"(a) PCA morphospace ({n_runs} runs)\nPC1 ({var_exp[0]:.1f}%) + PC2 ({var_exp[1]:.1f}%) = {sum(var_exp):.1f}%",
-        fontsize=7.3, fontweight="semibold", pad=4,
+        fontsize=7.3, fontweight="semibold", pad=22,
     )
     ax_a.set_xlabel(f"PC1 ({var_exp[0]:.1f}% var.)", fontsize=7.0)
     ax_a.set_ylabel(f"PC2 ({var_exp[1]:.1f}% var.)", fontsize=7.0)
 
-    # Clean balanced 2-column legend in lower-left/bottom-right empty corner
+    # Compact external legend above Panel (a) — completely clear of KDE contours
     pca_leg = [
-        Line2D([0], [0], color="none", label="Density"),
-        mpatches.Patch(facecolor=C_GHS, edgecolor=C_GHS, alpha=0.45, label="GHS"),
-        mpatches.Patch(facecolor=C_MCTS, edgecolor=C_MCTS, alpha=0.45, label="MCTS"),
-        Line2D([0], [0], color="none", label=""),
-        Line2D([0], [0], color="none", label=""),
-        Line2D([0], [0], color="none", label=""),
-        Line2D([0], [0], color="none", label="Centroid"),
-        Line2D([0], [0], marker=terr_markers["LowTunnel"], color="none", mfc=PALETTE_TERRAIN["LowTunnel"], mec=C_INK, mew=0.5, ms=4.2, label="LowT."),
-        Line2D([0], [0], marker=terr_markers["Wall"], color="none", mfc=PALETTE_TERRAIN["Wall"], mec=C_INK, mew=0.5, ms=4.2, label="Wall"),
-        Line2D([0], [0], marker=terr_markers["Step"], color="none", mfc=PALETTE_TERRAIN["Step"], mec=C_INK, mew=0.5, ms=4.4, label="Step"),
-        Line2D([0], [0], marker=terr_markers["Gap"], color="none", mfc=PALETTE_TERRAIN["Gap"], mec=C_INK, mew=0.5, ms=4.4, label="Gap"),
-        Line2D([0], [0], marker=terr_markers["NarrowTrench"], color="none", mfc=PALETTE_TERRAIN["NarrowTrench"], mec=C_INK, mew=0.5, ms=4.0, label="Trench"),
+        mpatches.Patch(facecolor=C_GHS, edgecolor=C_GHS, alpha=0.45, lw=1.0, label="GHS (50/85%)"),
+        mpatches.Patch(facecolor=C_MCTS, edgecolor=C_MCTS, alpha=0.45, lw=1.0, label="MCTS (50/85%)"),
+        Line2D([0], [0], marker=terr_markers["LowTunnel"], color="none", mfc=PALETTE_TERRAIN["LowTunnel"], mec=C_INK, mew=0.45, ms=3.8, label="LowT."),
+        Line2D([0], [0], marker=terr_markers["Wall"], color="none", mfc=PALETTE_TERRAIN["Wall"], mec=C_INK, mew=0.45, ms=3.8, label="Wall"),
+        Line2D([0], [0], marker=terr_markers["Step"], color="none", mfc=PALETTE_TERRAIN["Step"], mec=C_INK, mew=0.45, ms=4.0, label="Step"),
+        Line2D([0], [0], marker=terr_markers["Gap"], color="none", mfc=PALETTE_TERRAIN["Gap"], mec=C_INK, mew=0.45, ms=4.0, label="Gap"),
+        Line2D([0], [0], marker=terr_markers["NarrowTrench"], color="none", mfc=PALETTE_TERRAIN["NarrowTrench"], mec=C_INK, mew=0.45, ms=3.6, label="Trench"),
     ]
-    leg_a = ax_a.legend(handles=pca_leg, loc="lower left", ncol=2, fontsize=5.8, frameon=True,
-                        facecolor="white", edgecolor="#D1D5DB", framealpha=0.94,
-                        handlelength=1.0, handletextpad=0.25, columnspacing=0.45, labelspacing=0.14)
-    for txt in leg_a.get_texts():
-        if txt.get_text() in ("Density", "Centroid"):
-            txt.set_fontweight("semibold")
+    ax_a.legend(handles=pca_leg, loc="lower center", bbox_to_anchor=(0.48, 1.005), ncol=4,
+                fontsize=5.5, frameon=False, handlelength=0.95, handletextpad=0.25,
+                columnspacing=0.45, labelspacing=0.18)
 
     # --- Panel (b): PCA feature loadings with natural English labels (zero underscores) ---
     ax_b = fig.add_subplot(gs_top[0, 1])
@@ -1508,7 +1512,7 @@ def plot_si_pca_morphospace(df_full: pd.DataFrame, champs: list[dict], label_ctr
     ax_b.set_ylim(-2.15, 2.38)
     ax_b.axhline(0, color=C_GREY, ls="--", lw=0.7)
     ax_b.axvline(0, color=C_GREY, ls="--", lw=0.7)
-    ax_b.set_title("(b) Feature loadings\n(world-frame descriptors)", fontsize=7.3, fontweight="semibold", pad=4)
+    ax_b.set_title("(b) Feature loadings\n(world-frame descriptors)", fontsize=7.3, fontweight="semibold", pad=22)
     ax_b.set_xlabel("PC1 loading (dim.)", fontsize=7.0)
     ax_b.set_ylabel("PC2 loading (dim.)", fontsize=7.0)
 
@@ -1550,7 +1554,7 @@ def plot_si_pca_morphospace(df_full: pd.DataFrame, champs: list[dict], label_ctr
     ax_cr.tick_params(axis="y", colors="#7A4419", labelsize=6.5)
     ax_c.legend(loc="upper right", ncol=2, fontsize=5.8, frameon=True, facecolor="white",
                 edgecolor="#E5E7EB", framealpha=0.92, handlelength=0.9, columnspacing=0.45, labelspacing=0.14)
-    ax_c.set_title("(c) Converged descriptors\n(last 150 iters)", fontsize=7.3, fontweight="semibold", pad=4)
+    ax_c.set_title("(c) Converged descriptors\n(last 150 iters)", fontsize=7.3, fontweight="semibold", pad=22)
 
     style_axes([ax_a, ax_b], grid_axis="both")
     ax_c.spines["top"].set_visible(False)
