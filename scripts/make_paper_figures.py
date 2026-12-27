@@ -811,7 +811,7 @@ def plot_p1_f3_rigid_conflict(champs_mpc: list[dict], champs_ol: list[dict], out
                     tx += 0.03
             ax_b.text(tx, ty, f"{val:.2f}", ha="center", va="bottom", fontsize=5.4, color=C_INK)
 
-    ax_b.axvspan(3.55, 4.45, color="#FDF2E9", alpha=0.75, zorder=0)
+    ax_b.axvspan(3.55, 4.45, color="#D1D5DB", alpha=0.35, zorder=0)
     ax_b.axhline(0.0, color=C_SPINE, lw=0.7)
     ax_b.set_xticks(x)
     ax_b.set_xticklabels(SHORT_TEST_TERRAINS, fontsize=7.2)
@@ -835,12 +835,13 @@ def plot_p1_f3_rigid_conflict(champs_mpc: list[dict], champs_ol: list[dict], out
 # ======================================================================
 # APPENDIX B FIGURES (Strict Palette Discipline & Continuous Metrics)
 # ======================================================================
-def plot_si_openloop_convergence(df_ol: pd.DataFrame, out_dir: Path):
+def plot_si_convergence(df_ctrl: pd.DataFrame, out_path: Path, is_mpc: bool = False):
     use_paper_style(base_pt=8.5)
     fig, axes = plt.subplots(2, 3, figsize=(11.5, 5.25), sharey=True)
+    y_lim = (3.55, 6.08) if is_mpc else (3.75, 5.10)
     for idx_t, t_name in enumerate(TERRAIN_ORDER):
         ax = axes[idx_t // 3, idx_t % 3]
-        sub_t = df_ol[df_ol["terrain"] == t_name]
+        sub_t = df_ctrl[df_ctrl["terrain"] == t_name]
         sns.lineplot(ax=ax, data=sub_t, x="iteration", y="best_so_far", hue="algo", hue_order=ALGO_ORDER,
                      palette=PALETTE_ALGO, lw=1.8, errorbar="sd", legend=False)
         sns.lineplot(ax=ax, data=sub_t, x="iteration", y="rolling_reward", hue="algo", hue_order=ALGO_ORDER,
@@ -850,16 +851,17 @@ def plot_si_openloop_convergence(df_ol: pd.DataFrame, out_dir: Path):
         ax.set_title(f"{t_name} (Best ± SD | Rolling)", fontsize=9.2, fontweight="semibold")
         ax.set_xlabel("Search iteration (count)", fontsize=8.5)
         ax.set_ylabel("Reward R (dimensionless)", fontsize=8.5)
-        ax.set_ylim(3.75, 5.10)
+        ax.set_ylim(*y_lim)
 
     ax_g = axes[1, 2]
-    df_fair = df_ol[df_ol["iteration"] <= FAIR_BUDGET]
+    df_fair = df_ctrl[df_ctrl["iteration"] <= FAIR_BUDGET]
     sns.lineplot(ax=ax_g, data=df_fair, x="iteration", y="best_so_far", hue="terrain", hue_order=TERRAIN_ORDER,
                  palette=PALETTE_TERRAIN, lw=1.9, errorbar=None)
     ax_g.set_xlim(0, FAIR_BUDGET)
     ax_g.set_title("All terrains overview (0–2,000 iters)", fontsize=9.2, fontweight="semibold")
     ax_g.set_xlabel("Search iteration (GHS + MCTS mean)", fontsize=8.5)
-    ax_g.legend(loc="lower right", fontsize=7.6, frameon=True, facecolor="white", edgecolor="#E5E7EB", framealpha=0.95)
+    ax_g.legend(loc="lower right", ncol=(2 if is_mpc else 1), fontsize=7.4 if is_mpc else 7.6,
+                frameon=True, facecolor="white", edgecolor="#E5E7EB", framealpha=0.95, columnspacing=0.8)
 
     shared_h = [
         Line2D([0], [0], color=C_GHS, lw=1.9, label="GHS (best ± SD)"),
@@ -873,13 +875,13 @@ def plot_si_openloop_convergence(df_ol: pd.DataFrame, out_dir: Path):
 
     style_axes(axes, grid_axis="y")
     fig.subplots_adjust(left=0.06, right=0.99, bottom=0.10, top=0.87, wspace=0.12, hspace=0.34)
-    save_pdf(fig, out_dir / "si_p1_openloop_convergence.pdf", pad_inches=0.05)
+    save_pdf(fig, out_path, pad_inches=0.05)
 
 
-def plot_si_clone_farming_archetypes(df_ol: pd.DataFrame, out_dir: Path):
+def plot_si_clone_farming_archetypes(df_ctrl: pd.DataFrame, out_path: Path):
     use_paper_style(base_pt=8.5)
     fig, axes = plt.subplots(1, 3, figsize=(12.2, 3.90))
-    df_fair = df_ol[df_ol["iteration"] < FAIR_BUDGET]
+    df_fair = df_ctrl[df_ctrl["iteration"] < FAIR_BUDGET]
     clone_stats = []
     for (terrain, algo, seed), grp in df_fair.groupby(["terrain", "algo", "seed"]):
         _, top_cnt = Counter(grp["canonical_id"]).most_common(1)[0]
@@ -893,7 +895,7 @@ def plot_si_clone_farming_archetypes(df_ol: pd.DataFrame, out_dir: Path):
     axes[0].set_xticklabels(SHORT_TERRAINS, fontsize=8.0)
     axes[0].legend(title="", loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2, fontsize=8.0, frameon=False)
 
-    plot_half_split_violin(axes[1], df_ol, "iter_bin", "derivation_steps", "algo", BIN_ORDER, PALETTE_ALGO)
+    plot_half_split_violin(axes[1], df_ctrl, "iter_bin", "derivation_steps", "algo", BIN_ORDER, PALETTE_ALGO)
     axes[1].axhline(20, color=C_GREY, ls=":", lw=1.4)
     axes[1].set_title("(b) Derivation depth (500-step tranches)", fontsize=9.2, fontweight="semibold", pad=26)
     axes[1].set_xlabel("Iteration tranches (steps)", fontsize=8.5)
@@ -910,7 +912,7 @@ def plot_si_clone_farming_archetypes(df_ol: pd.DataFrame, out_dir: Path):
     axes[1].legend(handles=legend_v, loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=3,
                    fontsize=7.4, frameon=False, handlelength=1.2, columnspacing=0.65)
 
-    late_500 = pd.concat([g.sort_values("iteration").tail(500) for _, g in df_ol.groupby("run_id")], ignore_index=True)
+    late_500 = pd.concat([g.sort_values("iteration").tail(500) for _, g in df_ctrl.groupby("run_id")], ignore_index=True)
     ct = pd.crosstab(late_500["group"], late_500["archetype"], normalize="index") * 100.0
     arch_order = ["0-Limb Snake", "2-Limb Biped", "2-Limb + Tail", "4-Limb Salamander"]
     arch_legend_map = {
@@ -938,12 +940,12 @@ def plot_si_clone_farming_archetypes(df_ol: pd.DataFrame, out_dir: Path):
 
     style_axes(axes, grid_axis="y")
     fig.subplots_adjust(left=0.055, right=0.99, bottom=0.22, top=0.81, wspace=0.24)
-    save_pdf(fig, out_dir / "si_p1_clone_farming_archetypes.pdf", pad_inches=0.06)
+    save_pdf(fig, out_path, pad_inches=0.06)
 
 
-def plot_si_openloop_exploration_waste(df_ol: pd.DataFrame, out_dir: Path):
+def plot_si_exploration_waste(df_ctrl: pd.DataFrame, cross_csv: Path, out_path: Path, is_mpc: bool = False):
     use_paper_style(base_pt=8.5)
-    df_fair = df_ol[df_ol["iteration"] < FAIR_BUDGET]
+    df_fair = df_ctrl[df_ctrl["iteration"] < FAIR_BUDGET]
     ct = pd.crosstab(df_fair["group"], df_fair["eval_category"], normalize="index") * 100.0
     cat_order = ["Unique morphology", "Repeated clone"]
     ct = ct.reindex(GROUP_ORDER)[cat_order]
@@ -965,20 +967,20 @@ def plot_si_openloop_exploration_waste(df_ol: pd.DataFrame, out_dir: Path):
     axes[0].legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2, fontsize=7.5, frameon=False)
 
     sns.lineplot(
-        ax=axes[1], data=df_ol, x="iteration", y="cumulative_unique",
+        ax=axes[1], data=df_ctrl, x="iteration", y="cumulative_unique",
         hue="terrain", hue_order=TERRAIN_ORDER, style="algo", style_order=ALGO_ORDER,
         palette=PALETTE_TERRAIN, lw=1.7, errorbar="sd", legend=False,
     )
-    max_it = int(df_ol["iteration"].max())
+    max_it = int(df_ctrl["iteration"].max())
     axes[1].plot([0, max_it], [0, max_it], color=C_GREY, ls=":", lw=1.1)
     axes[1].set_title("(b) Cumulative unique plans (mean ± SD)", fontsize=9.2, fontweight="semibold", pad=24)
     axes[1].set_xlabel("Search iteration (count)", fontsize=8.5)
     axes[1].set_ylabel("Unique body plans (count)", fontsize=8.5)
-    axes[1].set_ylim(0, max(df_ol["cumulative_unique"]) * 1.15)
+    axes[1].set_ylim(0, max(df_ctrl["cumulative_unique"]) * 1.15)
     axes[1].legend(handles=_unique_legend_handles(), loc="upper left", fontsize=7.0, ncol=2, frameon=False,
                    handlelength=1.3, columnspacing=0.65)
 
-    df_x = pd.read_csv(CROSS_OL_CSV)
+    df_x = pd.read_csv(cross_csv)
     if "Seed_Type" in df_x.columns:
         df_x = df_x[df_x["Seed_Type"] == "RandomEval"].copy()
     df_nat = df_x[df_x["Origin_Terrain"] == df_x["Test_Terrain"]].copy()
@@ -992,9 +994,13 @@ def plot_si_openloop_exploration_waste(df_ol: pd.DataFrame, out_dir: Path):
         for g in GROUP_ORDER if g in df_nat["Origin_Group"].unique()
     ]
 
-    sns.violinplot(ax=axes[2], data=df_nat, x="Group_Short", y="Test_Reward", order=g_short,
+    y_floor = 3.55 if is_mpc else 3.90
+    df_nat_vis = df_nat[df_nat["Test_Reward"] >= y_floor].copy()
+    low_outliers = df_nat[df_nat["Test_Reward"] < y_floor].copy()
+
+    sns.violinplot(ax=axes[2], data=df_nat_vis, x="Group_Short", y="Test_Reward", order=g_short,
                    hue="Algo", hue_order=ALGO_ORDER, palette=PALETTE_ALGO, inner=None, alpha=0.25, cut=0, dodge=False, legend=False)
-    sns.stripplot(ax=axes[2], data=df_nat, x="Group_Short", y="Test_Reward", order=g_short,
+    sns.stripplot(ax=axes[2], data=df_nat_vis, x="Group_Short", y="Test_Reward", order=g_short,
                   hue="Algo", hue_order=ALGO_ORDER, palette=PALETTE_ALGO, size=3.4, jitter=0.20, alpha=0.72,
                   edgecolor=C_INK, linewidth=0.3, dodge=False, legend=False)
     means = df_nat.groupby("Group_Short")["Test_Reward"].mean()
@@ -1003,8 +1009,17 @@ def plot_si_openloop_exploration_waste(df_ol: pd.DataFrame, out_dir: Path):
         axes[2].hlines(m_val, x_i - 0.28, x_i + 0.28, colors=C_INK, lw=1.7, zorder=11)
         axes[2].scatter([x_i], [m_val], color="#E9C46A", s=44, marker="D", edgecolors=C_INK, linewidths=0.8,
                         zorder=12, label=("8-seed mean" if x_i == 0 else None))
+    if not low_outliers.empty:
+        for _, row_o in low_outliers.iterrows():
+            x_o = g_short.index(row_o["Group_Short"])
+            axes[2].scatter([x_o], [y_floor + 0.06], color=PALETTE_ALGO[row_o["Algo"]], marker="v",
+                            s=34, edgecolors=C_INK, lw=0.6, zorder=13)
+            axes[2].text(x_o + 0.24, y_floor + 0.06, f"1 seed: {row_o['Test_Reward']:.2f}",
+                         ha="left", va="center", fontsize=6.6, color=C_INK, style="italic")
+
     axes[2].axhline(STATIC_BASELINE, color=C_GREY, ls="--", lw=1.2, label="Static baseline (4.00)")
-    axes[2].set_ylim(3.90, max(5.05, float(df_nat["Test_Reward"].max()) + 0.18))
+    y_top = max(5.95, float(df_nat["Test_Reward"].max()) + 0.18) if is_mpc else max(5.05, float(df_nat["Test_Reward"].max()) + 0.18)
+    axes[2].set_ylim(y_floor, y_top)
     axes[2].set_title("(c) Eval-seed variance & mean (native)", fontsize=9.2, fontweight="semibold", pad=24)
     axes[2].set_xlabel("Champion group (3 × 8 unseen seeds)", fontsize=8.5)
     axes[2].set_ylabel("Eval reward R (dimensionless)", fontsize=8.5)
@@ -1014,13 +1029,13 @@ def plot_si_openloop_exploration_waste(df_ol: pd.DataFrame, out_dir: Path):
 
     style_axes(axes, grid_axis="y")
     fig.subplots_adjust(left=0.055, right=0.99, bottom=0.22, top=0.81, wspace=0.24)
-    save_pdf(fig, out_dir / "si_p1_openloop_exploration_waste.pdf", pad_inches=0.06)
+    save_pdf(fig, out_path, pad_inches=0.06)
 
 
 # ======================================================================
-# NEW APPENDIX B FIGURE: Morphological Diversity (Vendi Score & #Circles, 6.50 in)
+# APPENDIX B FIGURE: Morphological Diversity (Vendi Score & #Circles, 6.50 in)
 # ======================================================================
-def plot_si_diversity_vendi_circles(df_ol: pd.DataFrame, bp_map: dict, out_dir: Path):
+def plot_si_diversity_vendi_circles(df_ctrl: pd.DataFrame, bp_map: dict, out_path: Path):
     """Quantify morphological mode collapse via Vendi Score & #Circles (global 2k + sliding windows)."""
     use_paper_style(base_pt=7.5)
     dist_cache: dict[tuple[str, str], float] = {}
@@ -1046,7 +1061,7 @@ def plot_si_diversity_vendi_circles(df_ol: pd.DataFrame, bp_map: dict, out_dir: 
         return mat
 
     summary_rows, win_rows = [], []
-    for (terrain, algo, seed), grp in df_ol.groupby(["terrain", "algo", "seed"]):
+    for (terrain, algo, seed), grp in df_ctrl.groupby(["terrain", "algo", "seed"]):
         grp_s = grp.sort_values("iteration")
         grp_fair = grp_s[grp_s["iteration"] < FAIR_BUDGET]
         if len(grp_fair) < 40:
@@ -1116,7 +1131,7 @@ def plot_si_diversity_vendi_circles(df_ol: pd.DataFrame, bp_map: dict, out_dir: 
                fontsize=7.1, frameon=False, columnspacing=1.0)
     style_axes(axes, grid_axis="y")
     fig.subplots_adjust(left=0.085, right=0.992, bottom=0.135, top=0.885, wspace=0.28, hspace=0.40)
-    save_pdf(fig, out_dir / "si_p1_diversity_vendi_circles.pdf", pad_inches=0.04)
+    save_pdf(fig, out_path, pad_inches=0.04)
 
 
 def plot_si_controller_and_seed_bias(out_dir: Path):
@@ -1685,16 +1700,24 @@ def main():
         ])
 
     if args.only in ("all", "si"):
-        plot_si_openloop_convergence(df_ol, args.out_dir)
-        plot_si_clone_farming_archetypes(df_ol, args.out_dir)
-        plot_si_openloop_exploration_waste(df_ol, args.out_dir)
-        plot_si_diversity_vendi_circles(df_ol, bp_map, args.out_dir)
+        plot_si_convergence(df_mpc, args.out_dir / "si_p1_mpc_convergence.pdf", is_mpc=True)
+        plot_si_clone_farming_archetypes(df_mpc, args.out_dir / "si_p1_mpc_clone_farming_archetypes.pdf")
+        plot_si_exploration_waste(df_mpc, CROSS_MPC_CSV, args.out_dir / "si_p1_mpc_exploration_waste.pdf", is_mpc=True)
+        plot_si_diversity_vendi_circles(df_mpc, bp_map, args.out_dir / "si_p1_mpc_diversity_vendi_circles.pdf")
+        plot_si_convergence(df_ol, args.out_dir / "si_p1_openloop_convergence.pdf", is_mpc=False)
+        plot_si_clone_farming_archetypes(df_ol, args.out_dir / "si_p1_clone_farming_archetypes.pdf")
+        plot_si_exploration_waste(df_ol, CROSS_OL_CSV, args.out_dir / "si_p1_openloop_exploration_waste.pdf", is_mpc=False)
+        plot_si_diversity_vendi_circles(df_ol, bp_map, args.out_dir / "si_p1_diversity_vendi_circles.pdf")
         plot_si_dof_pareto_comparison(df_mpc, df_ol, args.out_dir)
         plot_si_pca_morphospace(df_mpc, champs_mpc, "Closed-Loop (MPPI-MPC)", True, args.out_dir / "si_p1_pca_mpc.pdf")
         plot_si_pca_morphospace(df_ol, champs_ol, "Open-Loop (CMA-ES)", False, args.out_dir / "si_p1_pca_openloop.pdf")
         plot_si_atlas_30runs(champs_mpc, "Closed-Loop (MPPI-MPC)", args.out_dir / "si_p1_atlas_mpc_30runs.pdf")
         plot_si_atlas_30runs(champs_ol, "Open-Loop (CMA-ES)", args.out_dir / "si_p1_atlas_openloop_30runs.pdf")
         generated.extend([
+            "si_p1_mpc_convergence.pdf",
+            "si_p1_mpc_clone_farming_archetypes.pdf",
+            "si_p1_mpc_exploration_waste.pdf",
+            "si_p1_mpc_diversity_vendi_circles.pdf",
             "si_p1_openloop_convergence.pdf",
             "si_p1_clone_farming_archetypes.pdf",
             "si_p1_openloop_exploration_waste.pdf",
