@@ -751,9 +751,9 @@ def plot_p1_f3_rigid_conflict(champs_mpc: list[dict], champs_ol: list[dict], out
 
     ol_wall = sum_ol[sum_ol["group"] == "Wall (GHS)"].iloc[0]
     ax_a.annotate("OL wide:\nWall GHS", xy=(ol_wall["open_gain"], ol_wall["trench_gain"]),
-                  xytext=(0.88, 0.12), ha="center", va="center", fontsize=6.6, color=C_OL, fontweight="semibold",
+                  xytext=(0.88, 0.08), ha="center", va="center", fontsize=6.5, color=C_OL, fontweight="semibold",
                   arrowprops=dict(arrowstyle="->", color=C_OL, lw=0.85, shrinkB=4,
-                                  connectionstyle="arc3,rad=-0.34"))
+                                  connectionstyle="angle,angleA=180,angleB=-90,rad=7"))
 
     ax_a.text(0.74, 0.75, "Empty under\nOpen-Loop", ha="center", va="center",
               fontsize=6.5, color="#7A5230", style="italic")
