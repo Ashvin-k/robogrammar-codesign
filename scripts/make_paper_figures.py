@@ -745,8 +745,8 @@ def plot_p1_f3_rigid_conflict(champs_mpc: list[dict], champs_ol: list[dict], out
                   arrowprops=dict(arrowstyle="->", color=C_MPC, lw=0.85, shrinkB=4))
 
     ol_tr = sum_ol[sum_ol["group"] == "NarrowTrench (GHS)"].iloc[0]
-    ax_a.annotate("OL compact:\nTrench", xy=(ol_tr["open_gain"], ol_tr["trench_gain"]),
-                  xytext=(0.20, 0.72), ha="center", va="center", fontsize=6.6, color=C_OL, fontweight="semibold",
+    ax_a.annotate("OL compact:\nTrench (GHS/MCTS)", xy=(ol_tr["open_gain"], ol_tr["trench_gain"]),
+                  xytext=(0.27, 0.75), ha="center", va="center", fontsize=6.2, color=C_OL, fontweight="semibold",
                   arrowprops=dict(arrowstyle="->", color=C_OL, lw=0.85, shrinkB=4))
 
     ol_wall = sum_ol[sum_ol["group"] == "Wall (GHS)"].iloc[0]
@@ -755,7 +755,7 @@ def plot_p1_f3_rigid_conflict(champs_mpc: list[dict], champs_ol: list[dict], out
                   arrowprops=dict(arrowstyle="->", color=C_OL, lw=0.85, shrinkB=4,
                                   connectionstyle="arc3,rad=-0.34"))
 
-    ax_a.text(0.68, 0.76, "Empty under\nOpen-Loop", ha="center", va="center",
+    ax_a.text(0.74, 0.75, "Empty under\nOpen-Loop", ha="center", va="center",
               fontsize=6.5, color="#7A5230", style="italic")
 
     ax_a.set_xlim(-0.04, 1.18)
@@ -768,11 +768,11 @@ def plot_p1_f3_rigid_conflict(champs_mpc: list[dict], champs_ol: list[dict], out
     leg_a = [
         Line2D([0], [0], marker="o", color="none", mfc=C_MPC, mec="white", mew=0.45, ms=4.8, label="MPC (10 groups)"),
         Line2D([0], [0], marker="s", color="none", mfc=C_OL, mec="white", mew=0.45, ms=4.6, label="Open-Loop (10 groups)"),
-        Line2D([0], [0], color=C_SPINE, lw=1.45, ls="-", label="Pareto envelope"),
+        Line2D([0], [0], color=C_OL, lw=1.45, ls="-", label="Open-Loop Pareto front"),
         Line2D([0], [0], marker="*", color="none", mfc=C_MPC, mec=C_INK, mew=0.5, ms=6.8, label="MPC generalist"),
     ]
-    ax_a.legend(handles=leg_a, loc="lower center", bbox_to_anchor=(0.48, 1.00), ncol=2,
-                fontsize=6.6, frameon=False, handlelength=1.25, handletextpad=0.35, columnspacing=0.85, labelspacing=0.22)
+    ax_a.legend(handles=leg_a, loc="lower center", bbox_to_anchor=(0.45, 1.00), ncol=2,
+                fontsize=6.4, frameon=False, handlelength=1.20, handletextpad=0.32, columnspacing=0.65, labelspacing=0.22)
     style_axes(ax_a, grid_axis="both")
 
     # --- Panel (b): Continuous Per-Terrain Gain ΔR Profile (6 terrains x 3 key groups) ---
