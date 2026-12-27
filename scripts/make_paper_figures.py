@@ -1187,14 +1187,14 @@ def plot_si_controller_and_seed_bias(out_dir: Path):
         var_name="Stage", value_name="Reward",
     )
     stage_map = {
-        "Train_Max": "Training seed (Winner's Curse)",
+        "Train_Max": "Training seed",
         "Eval_Best8": "Re-eval best-of-8",
         "Eval_Mean": "Re-eval mean (8 unseen seeds)",
     }
     nat_melt["Stage"] = nat_melt["Stage"].map(stage_map)
     # Restrained non-red auxiliary palette (avoids GHS teal & Part-2 coral)
     pal_stage = {
-        "Training seed (Winner's Curse)": "#3D5A80",
+        "Training seed": "#3D5A80",
         "Re-eval best-of-8": C_OL,
         "Re-eval mean (8 unseen seeds)": "#B0B7C0",
     }
