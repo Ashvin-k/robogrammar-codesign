@@ -1623,11 +1623,11 @@ def plot_si_atlas_30runs(champs: list[dict], label_ctrl: str, out_path: Path):
     x_sep = 0.5 * (axes[0, 2].get_position().x1 + axes[0, 3].get_position().x0)
     fig.add_artist(plt.Line2D([x_sep, x_sep], [0.05, 0.955], transform=fig.transFigure, color=C_SPINE, ls="--", lw=1.6))
     legend_atlas = [
-        mpatches.Patch(color=C_GHS, label="Teal frame = GHS"),
-        mpatches.Patch(color=C_MCTS, label="Slate frame = MCTS"),
-        mpatches.Patch(color=C_GHS, label="Teal joint = Yaw"),
-        mpatches.Patch(color=C_OL, label="Amber joint = Pitch/Roll"),
-        Line2D([0], [0], marker="^", color="none", mfc=C_INK, mec=C_INK, ms=7, label="Head direction (▲)"),
+        mpatches.Patch(facecolor="none", edgecolor=C_GHS, linewidth=1.6, label="GHS frame"),
+        mpatches.Patch(facecolor="none", edgecolor=C_MCTS, linewidth=1.6, label="MCTS frame"),
+        Line2D([0], [0], marker="o", color="none", mfc=C_GHS, mec="#1E293B", mew=0.55, ms=6.5, label="Yaw joint"),
+        Line2D([0], [0], marker="o", color="none", mfc=C_OL, mec="#1E293B", mew=0.55, ms=6.5, label="Pitch/Roll joint"),
+        Line2D([0], [0], marker="^", color="none", mfc=C_INK, mec=C_INK, ms=7, label="Head direction"),
     ]
     fig.legend(handles=legend_atlas, loc="lower center", ncol=5, fontsize=10.0, frameon=False,
                bbox_to_anchor=(0.52, 0.008), columnspacing=1.0, handlelength=1.4)
