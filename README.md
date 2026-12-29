@@ -21,12 +21,14 @@ Part 1 experiments extending [allanzhao/RoboGrammar](https://github.com/allanzha
 
 ## Reproducing Experiments and Figures
 
-Build the C++ engine and Python bindings (`pyrobotdesign`) following [`UPSTREAM_README.md`](UPSTREAM_README.md) (the open-loop path requires `MPPIOptimizer.last_sim_returns`).
+Build the C++ engine and Python bindings (`pyrobotdesign`) following [`UPSTREAM_README.md`](UPSTREAM_README.md) for the closed-loop MPPI-MPC baseline. Running the open-loop search/transfer scripts and the video recorders in `scripts/recording/` requires the patched `pyrobotdesign` engine built from `reconf-bistable/engine/` (which exposes `MPPIOptimizer.last_sim_returns`).
+
+Regenerating figures with `scripts/make_paper_figures.py` also requires `matplotlib`, `seaborn`, `pandas`, and `scikit-learn` (in addition to `requirements.txt`).
 
 Run an open-loop search example:
 ```bash
 python3 scripts/benchmark/run_mcts_openloop.py -a mcts -j 32 -i 3000 -d 20 -s 1 -l logs_mcts_openloop_trench_seed1 NarrowTrenchTerrainTask data/designs/grammar_apr30.dot
-python3 scripts/benchmark/run_ghs_openloop.py --task NarrowTrenchTerrainTask --grammar-file data/designs/grammar_apr30.dot --depth 20 --num-iterations 2000 --seed 1
+python3 scripts/benchmark/run_ghs_openloop.py --task NarrowTrenchTerrainTask --grammar-file data/designs/grammar_apr30.dot -j 32 --lr 1e-4 --depth 20 --num-iterations 2000 --seed 1 --save-dir logs_ghs_openloop_trench_seed1
 ```
 
 Re-run 8-seed cross-terrain transfer evaluation (resumable from existing CSVs in `results/summaries/`):
