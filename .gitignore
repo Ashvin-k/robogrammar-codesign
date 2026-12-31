@@ -28,10 +28,9 @@ __pycache__/
 *.zip
 trained_models/
 
-# Root terminal logs, videos, and discarded runs
+# Root terminal logs and discarded runs
 /*.log
 logs_*_bad/
-videos/
 *.avi
 
 # OS files
@@ -42,3 +41,7 @@ videos/
 !results/**/*.png
 !results/**/*.jpg
 !results/**/*.pdf
+
+# Allow curated lightweight H.264 champion videos under videos/
+!videos/openloop/*.mp4
+!videos/mpc/*.mp4

@@ -13,7 +13,8 @@ Part 1 experiments extending [allanzhao/RoboGrammar](https://github.com/allanzha
 - `scripts/benchmark/`: open-loop sep-CMA-ES evaluator (`eval_gait_openloop.py`), open-loop search launchers (`run_ghs_openloop.py`, `run_mcts_openloop.py`), and 8-seed cross-terrain transfer evaluators (`eval_transfer_mpc.py`, `eval_transfer_openloop.py`).
 - `scripts/make_paper_figures.py` and `scripts/paper_style.py`: unified vector figure generator and shared Sans-Serif style module reading `results/logs/` and `results/summaries/` and writing PDFs into `results/figures/`.
 - `scripts/exploratory/`: discrete two-state 90-degree joint pilot (`run_pilot_dual_state.py`, `run_pilot_dual_state_v3.py`), retained as the intermediate RoboGrammar prototype whose fixed-angle limits and offset exploitation motivated the free 1-degree passive-joint pipeline in Part 2.
-- `scripts/recording/`: interactive GLFW OpenGL MP4 recorders for single champions (`record_single_openloop.py`), the 30 open-loop benchmark champions (`record_batch_openloop.py`), and the V1--V3 discrete two-state pilot robots (`record_pilot_dual_state.py`). Outputs are written to `videos/` (both `videos/` and `*.mp4` are excluded from Git via `.gitignore`).
+- `scripts/recording/`: interactive GLFW OpenGL MP4 recorders for single champions (`record_single_openloop.py`), the 30 open-loop benchmark champions (`record_batch_openloop.py`), and the V1--V3 discrete two-state pilot robots (`record_pilot_dual_state.py`). Ad-hoc `.mp4` outputs remain excluded from Git via `.gitignore`.
+- `videos/`: 12 curated lightweight H.264 champion videos (`videos/openloop/` and `videos/mpc/`).
 - `results/logs/mpc/` and `results/logs/openloop/`: all 60 benchmark run logs (15 GHS `designs.csv` + 15 MCTS CSVs per controller).
 - `results/logs/pilots/`: validation/paper runs, 40-step runs, and discrete two-state pilot logs (heavy `.pt` checkpoints excluded via `.gitignore`).
 - `results/summaries/`: raw 8-seed cross-terrain transfer CSV matrices (`results_cross_terrain_transfer.csv` and `results_cross_terrain_transfer_openloop.csv`).
@@ -44,9 +45,15 @@ python3 scripts/make_paper_figures.py
 python3 scripts/make_paper_figures.py --report-dir ../report/figures
 ```
 
-Record MP4 videos of open-loop champions or discrete pilot robots (requires an OpenGL display; outputs go to `videos/`, excluded from Git):
+Record MP4 videos of open-loop champions or discrete pilot robots (requires an OpenGL display; ad-hoc `.mp4` outputs are excluded from Git via `.gitignore`):
 ```bash
 python3 scripts/recording/record_batch_openloop.py list
 python3 scripts/recording/record_batch_openloop.py best --fast
 python3 scripts/recording/record_pilot_dual_state.py list
 ```
+
+## Videos
+
+Curated browser-compatible H.264 champion clips (5.45 MB total) are archived under `videos/`:
+- `videos/openloop/` (7 clips, 1.61 MB, H.264 15 fps, 1280x720): 5 native open-loop CMA-ES champions (`Gap_GHS_S1`, `LowTunnel_MCTS_S2`, `NarrowTrench_MCTS_S2`, `Step_MCTS_S1`, `Wall_GHS_S2`) plus 2 cross-terrain transfer clips illustrating the rigid-body conflict (`Wall_GHS_S2_on_NarrowTrench.mp4` and `NarrowTrench_MCTS_S2_on_Flat.mp4`).
+- `videos/mpc/` (5 clips, 3.84 MB, H.264 30 fps, 1280x720): top 8-seed MPPI-MPC champion per training terrain (`Gap_MCTS_S3`, `LowTunnel_MCTS_S1`, `NarrowTrench_MCTS_S1`, `Step_GHS_S2`, `Wall_MCTS_S1`).
